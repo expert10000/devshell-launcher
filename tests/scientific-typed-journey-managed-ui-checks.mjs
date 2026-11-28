@@ -103,6 +103,16 @@ try {
   assert.equal(journey.result.typedJourney.scipy.measurement.unit, 'mm2')
   assert.equal(journey.result.typedJourney.gmsh.dimension, 3)
   assert.ok(journey.result.artifacts.some(item => item.path === 'vtk/preview.png'))
+  await nav.getByRole('button', { name: 'Workbench', exact: true }).click()
+  const workbenchJourney = main.getByRole('region', { name: 'Workbench typed journey' })
+  for (const stage of ['Gmsh', 'VTK', 'SciPy', 'MATH3D']) {
+    await workbenchJourney.getByRole('region', { name: `${stage} journey stage` }).getByText(`${stage} · verified`).waitFor()
+  }
+  await workbenchJourney.getByText('gmsh/volume.msh').waitFor()
+  await workbenchJourney.getByText('scipy/measurement.json').waitFor()
+  await workbenchJourney.getByText('product/read.m3dm').waitFor()
+  await workbenchJourney.getByRole('region', { name: 'VTK journey stage' }).getByRole('button', { name: 'Preview image' }).click()
+  await workbenchJourney.getByRole('region', { name: 'Journey artifact preview' }).getByRole('img').waitFor()
   await nav.getByRole('button', { name: 'History', exact: true }).click()
   await main.getByRole('button', { name: /Refresh history|Load history/ }).click()
   await main.locator(`[data-run-id="${journey.result.runId}"]`).getByRole('button', { name: 'Result' }).click()
@@ -113,7 +123,7 @@ try {
   try {
     writeFileSync(surface, Buffer.concat([originalSurface, Buffer.from('\n# tampered\n')]))
     await main.getByRole('button', { name: /Continue typed Gmsh/ }).click()
-    await main.getByRole('alert').filter({ hasText: /artifact changed/i }).waitFor()
+    await main.locator('.scientific-journey-start').getByRole('alert').filter({ hasText: /artifact changed/i }).waitFor()
   } finally { writeFileSync(surface, originalSurface) }
   const beforeCancelled = new Set(readdirSync(runs))
   await main.getByRole('button', { name: /Continue typed Gmsh/ }).click()

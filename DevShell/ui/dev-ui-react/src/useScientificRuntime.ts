@@ -44,6 +44,7 @@ export function useScientificRuntime(bridge: ScientificBridge | null, profileId:
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [errorAction, setErrorAction] = useState<string | null>(null)
   const requests = useRef(new Map<string, { action: string; thumbnailKey?: string; timer: ReturnType<typeof setTimeout> }>())
   const completed = useRef(new Set<string>())
   const refresh = useRef(refreshReport); refresh.current = refreshReport
@@ -58,18 +59,18 @@ export function useScientificRuntime(bridge: ScientificBridge | null, profileId:
     if (job.state === 'succeeded' && (job.recipeId === 'diagnostics' || job.recipeId === 'setup.install') && !completed.current.has(job.jobId)) { completed.current.add(job.jobId); refresh.current() }
   }
   const send = (runtimeId: string, action: string, extra: Record<string, unknown> = {}) => {
-    if (!bridge || !profileId) { setError('This action requires the DevShell desktop app and a selected profile.'); return }
+    if (!bridge || !profileId) { setErrorAction(action); setError('This action requires the DevShell desktop app and a selected profile.'); return }
     const requestId = crypto.randomUUID()
     const background = action === 'history-thumbnail'
     const thumbnailKey = background ? `${extra.jobId}|${extra.artifactPath}` : undefined
-    if (!background) { setError(''); setNotice(''); setPending(true) }
+    if (!background) { setError(''); setErrorAction(null); setNotice(''); setPending(true) }
     else if (thumbnailKey) setHistoryThumbnails(previous => ({ ...previous, [thumbnailKey]: { jobId: String(extra.jobId), artifactPath: String(extra.artifactPath) } }))
-    const timer = setTimeout(() => { requests.current.delete(requestId); setPending([...requests.current.values()].some(item => item.action !== 'history-thumbnail')); if (thumbnailKey) setHistoryThumbnails(previous => ({ ...previous, [thumbnailKey]: { jobId: String(extra.jobId), artifactPath: String(extra.artifactPath), error: 'Thumbnail timed out.' } })); else setError(`${action} response timed out. Inspect job status before retrying a run.`) }, action === 'export' ? 600000 : action === 'import-meshes' ? 300000 : action === 'inspect-selection-preview' ? 210000 : action === 'retest-plan' ? 180000 : action === 'dataset-preview' ? 45000 : runtimeId === 'sage-wsl' && ['qualification-summary', 'history-result', 'history-drift-diagnose'].includes(action) ? 180000 : 30000)
+    const timer = setTimeout(() => { requests.current.delete(requestId); setPending([...requests.current.values()].some(item => item.action !== 'history-thumbnail')); if (thumbnailKey) setHistoryThumbnails(previous => ({ ...previous, [thumbnailKey]: { jobId: String(extra.jobId), artifactPath: String(extra.artifactPath), error: 'Thumbnail timed out.' } })); else { setErrorAction(action); setError(`${action} response timed out. Inspect job status before retrying a run.`) } }, action === 'export' ? 600000 : action === 'import-meshes' ? 300000 : action === 'inspect-selection-preview' ? 210000 : action === 'retest-plan' ? 180000 : action === 'dataset-preview' ? 45000 : runtimeId === 'sage-wsl' && ['qualification-summary', 'history-result', 'history-drift-diagnose'].includes(action) ? 180000 : 30000)
     requests.current.set(requestId, { action, thumbnailKey, timer })
     bridge.postMessage({ type: 'scientific.runtime', profileId, runtimeId, requestId, action, ...extra })
   }
   useEffect(() => {
-    setJobs({}); setEnvironments({}); setPreviews({}); setDatasets(null); setHistory(null); setHistoryResult(null); setHistoryResults({}); setQualificationSummaries({}); setHistoryPreviews({}); setHistoryImages({}); setHistoryThumbnails({}); setTestMatrix(null); setCiMatrix(null); setDriftDiagnosis(null); setRetestPlan(null); setInspectSelection(null); setMath3dReadiness(null); setBooleanDraft(null); setError(''); setNotice(''); setPending(false); completed.current.clear()
+    setJobs({}); setEnvironments({}); setPreviews({}); setDatasets(null); setHistory(null); setHistoryResult(null); setHistoryResults({}); setQualificationSummaries({}); setHistoryPreviews({}); setHistoryImages({}); setHistoryThumbnails({}); setTestMatrix(null); setCiMatrix(null); setDriftDiagnosis(null); setRetestPlan(null); setInspectSelection(null); setMath3dReadiness(null); setBooleanDraft(null); setError(''); setErrorAction(null); setNotice(''); setPending(false); completed.current.clear()
     if (!bridge || !profileId) return
     const receive = (event: MessageEvent) => {
       let message: { type?: string; profileId?: string; runtimeId?: string; requestId?: string; action?: string; error?: string; job?: ScientificJob; data?: unknown }
@@ -87,7 +88,7 @@ export function useScientificRuntime(bridge: ScientificBridge | null, profileId:
           : message.data as ScientificHistoryThumbnail }))
         return
       }
-      if (message.error) { setError(message.error); return }
+      if (message.error) { setErrorAction(waiting.action); setError(message.error); return }
       if (message.action === 'status' && Array.isArray(message.data)) message.data.forEach(item => mergeJob(item as ScientificJob))
       else if (message.action === 'history' && Array.isArray(message.data)) { setHistory(message.data as ScientificHistoryEntry[]); setHistoryResult(null); setHistoryResults({}); setQualificationSummaries({}); setHistoryPreviews({}); setHistoryImages({}); setHistoryThumbnails({}) }
       else if (message.action === 'qualification-summary' && message.data) { const summary = message.data as ScientificQualificationSummary; setQualificationSummaries(previous => ({ ...previous, [summary.runtimeId]: summary })) }
@@ -120,5 +121,5 @@ export function useScientificRuntime(bridge: ScientificBridge | null, profileId:
     // Callback refs keep completed diagnostics from restarting subscriptions.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridge, profileId])
-  return { profileId, jobs, environments, previews, datasetPreview, datasets, history, historyResult, historyResults, qualificationSummaries, historyPreviews, historyImages, historyThumbnails, testMatrix, ciMatrix, driftDiagnosis, retestPlan, inspectSelection, math3dReadiness, booleanDraft, pending, error, notice, send, busy: Object.values(jobs).some(job => job.state === 'running') }
+  return { profileId, jobs, environments, previews, datasetPreview, datasets, history, historyResult, historyResults, qualificationSummaries, historyPreviews, historyImages, historyThumbnails, testMatrix, ciMatrix, driftDiagnosis, retestPlan, inspectSelection, math3dReadiness, booleanDraft, pending, error, errorAction, notice, send, busy: Object.values(jobs).some(job => job.state === 'running') }
 }

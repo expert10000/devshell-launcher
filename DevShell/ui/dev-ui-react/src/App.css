@@ -3208,6 +3208,8 @@
 .scientific-runtime-fields input[type=checkbox] { width: 18px; height: 18px; }
 .scientific-recipe-job { margin-top: 24px; border-top: 1px solid var(--scientific-border); padding-top: 16px; }
 .scientific-recipe-job pre { max-height: 360px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.scientific-journey-start { display: grid; justify-items: start; gap: .45rem; margin: .6rem 0; }
+.scientific-journey-start p { margin: 0; max-width: 70ch; overflow-wrap: anywhere; }
 @media (max-width: 650px) { .scientific-inspector-facts > div { grid-template-columns: 1fr; gap: 3px; } }
 .portable-workspace { padding: 18px; margin-bottom: 20px; border: 1px solid #8997a755; border-radius: 12px; }
 .workspace-root-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

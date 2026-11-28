@@ -28,3 +28,24 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_scientific_typed_journey*.py' -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  desktop-result-flow:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: DevShell/ui/dev-ui-react/package-lock.json
+      - name: Build typed journey desktop result flow
+        shell: pwsh
+        working-directory: DevShell/ui/dev-ui-react
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check live acceptance script syntax
+        shell: pwsh
+        run: node --check tests/scientific-typed-journey-managed-ui-checks.mjs

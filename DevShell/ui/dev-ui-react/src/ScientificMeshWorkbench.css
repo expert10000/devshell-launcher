@@ -11,4 +11,16 @@
 .scientific-workbench-input-preview > div { min-width: 0; }
 .scientific-workbench-input-preview canvas { max-width: 100%; }
 .scientific-mesh-workbench .scientific-artifacts { margin-top: .8rem; }
+.scientific-typed-journey-stages { display: grid; gap: .8rem; min-width: 0; }
+.scientific-typed-journey-stages > p { overflow-wrap: anywhere; }
+.scientific-typed-journey-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.scientific-typed-journey-grid > section, .scientific-typed-journey-preview { min-width: 0; padding: .8rem; border: 1px solid var(--workspace-control-border, #566273); border-radius: 10px; }
+.scientific-typed-journey-grid h5, .scientific-typed-journey-preview h5 { margin: 0 0 .4rem; }
+.scientific-typed-journey-grid ul { list-style: none; padding: 0; margin: .7rem 0 0; display: grid; gap: .6rem; }
+.scientific-typed-journey-grid li { display: grid; gap: .25rem; padding-top: .5rem; border-top: 1px solid var(--workspace-control-border, #566273); }
+.scientific-typed-journey-grid code, .scientific-typed-journey-preview code { overflow-wrap: anywhere; }
+.scientific-typed-journey-grid small { overflow-wrap: anywhere; }
+.scientific-typed-journey-preview img { display: block; max-width: 100%; height: auto; }
+.scientific-typed-journey-progress { display: flex; flex-wrap: wrap; gap: .6rem 1.6rem; padding-left: 1.5rem; }
 @media (max-width: 850px) { .scientific-workbench-steps { grid-template-columns: 1fr; } }
+@media (max-width: 850px) { .scientific-typed-journey-grid { grid-template-columns: 1fr; } }

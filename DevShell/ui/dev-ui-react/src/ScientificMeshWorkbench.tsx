@@ -5,6 +5,7 @@ import type { useScientificRuntime } from './useScientificRuntime'
 import { ScientificArtifacts } from './ScientificArtifacts'
 import { MeshCanvas } from './ScientificMeshViewer'
 import { initialCamera } from './scientificCamera'
+import { ScientificTypedJourneyStages } from './ScientificTypedJourneyStages'
 import operationCatalog from '../../../../schemas/scientific-workbench-operations.v1.json'
 import './ScientificMeshWorkbench.css'
 
@@ -46,12 +47,12 @@ function WorkbenchResultSummary({ result }: { result: NonNullable<ReturnType<typ
   </section>
 }
 
-type Props = { runtime: RuntimeProfile; native: ReturnType<typeof useScientificRuntime>; edited: boolean; onHistory: (jobId?: string) => void }
+type Props = { runtime: RuntimeProfile; native: ReturnType<typeof useScientificRuntime>; edited: boolean; onHistory: (jobId?: string) => void; onBoolean: () => void }
 export function ScientificMeshWorkbench(props: Props) {
   return <ScientificMeshWorkbenchContent key={props.runtime.id} {...props} />
 }
 
-function ScientificMeshWorkbenchContent({ runtime, native, edited, onHistory }: Props) {
+function ScientificMeshWorkbenchContent({ runtime, native, edited, onHistory, onBoolean }: Props) {
   const catalog = operations.filter(item => item.provider === runtime.kind)
   const [operationId, setOperationId] = useState(catalog[0]?.id ?? '')
   const operation = catalog.find(item => item.id === operationId) ?? catalog[0]
@@ -63,6 +64,7 @@ function ScientificMeshWorkbenchContent({ runtime, native, edited, onHistory }: 
   const importRefreshed = useRef('')
   const historyRequested = useRef(false)
   const datasetsRequested = useRef(false)
+  const journeyRequested = useRef('')
   const currentJob = native.jobs[runtime.id]
   const job = catalog.some(item => item.id === currentJob?.recipeId) ? currentJob : undefined
   const datasets = native.datasets?.entries ?? []
@@ -77,6 +79,13 @@ function ScientificMeshWorkbenchContent({ runtime, native, edited, onHistory }: 
   const importJob = currentJob?.recipeId === 'datasets.import' ? currentJob : undefined
   const lastSaved = native.history?.find(item => item.runtimeId === runtime.id && catalog.some(entry => entry.id === item.recipeId))
   const lastSuccessful = native.history?.find(item => item.runtimeId === runtime.id && item.state === 'succeeded' && catalog.some(entry => entry.id === item.recipeId))
+  const journeyEntry = native.history?.filter(item => item.runtimeId === 'cgal-win-conda' && item.recipeId === 'scientific.typed-journey')
+    .sort((left, right) => right.finishedAtUtc.localeCompare(left.finishedAtUtc))[0]
+  const liveJourney = native.jobs['cgal-win-conda']?.recipeId === 'scientific.typed-journey' ? native.jobs['cgal-win-conda'] : undefined
+  const savedJourney = journeyEntry ? native.historyResults[journeyEntry.jobId] : undefined
+  const journeyResult = liveJourney?.result?.typedJourney ? liveJourney.result : savedJourney
+  const journeyStageIndex = liveJourney?.stage?.startsWith('math3d') || ['cold-reopen', 'independent-verification'].includes(liveJourney?.stage ?? '') ? 3
+    : liveJourney?.stage === 'scipy' ? 2 : liveJourney?.stage === 'vtk' ? 1 : 0
 
   useEffect(() => {
     if (!native.history && !native.pending && !historyRequested.current) {
@@ -95,6 +104,14 @@ function ScientificMeshWorkbenchContent({ runtime, native, edited, onHistory }: 
     // Loading registered metadata is read-only and does not run an operation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runtime.id, native.datasets, native.pending])
+
+  useEffect(() => {
+    if (!journeyEntry || savedJourney || native.pending || journeyRequested.current === journeyEntry.jobId) return
+    journeyRequested.current = journeyEntry.jobId
+    native.send(journeyEntry.runtimeId, 'history-result', { jobId: journeyEntry.jobId })
+    // The latest saved journey is read once; previewing the Workbench never starts a recipe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [journeyEntry?.jobId, savedJourney, native.pending])
 
   useEffect(() => {
     if (!importJob || importJob.state === 'running' || native.pending || importRefreshed.current === importJob.jobId) return
@@ -166,6 +183,24 @@ function ScientificMeshWorkbenchContent({ runtime, native, edited, onHistory }: 
       {job?.result && <WorkbenchResultSummary result={job.result} />}
       {job?.state === 'succeeded' && artifact && <button disabled={native.pending || native.busy} onClick={() => native.send(runtime.id, 'workbench-math3d-handoff', { jobId: job.jobId, artifactPath: artifact.path })}>Send verified result to MATH3D</button>}
       {job && <ScientificArtifacts runtime={runtime} native={native} />}
+    </section>
+    <section aria-label="Workbench typed journey"><h4>4 · Typed journey</h4>
+      <p>Review the saved Boolean → Gmsh → VTK → SciPy → MATH3D path here. Opening this section does not run a job.</p>
+      <div className="scientific-inspector-actions">
+        <button onClick={onBoolean}>Open CGAL Boolean</button>
+        <button disabled={native.pending} onClick={() => { journeyRequested.current = ''; native.send('', 'history') }}>Refresh saved journey</button>
+        {journeyEntry && <button onClick={() => onHistory(journeyEntry.jobId)}>Open full History</button>}
+      </div>
+      {liveJourney && <p role="status"><strong>Current journey: {liveJourney.state}</strong> · {liveJourney.stage ?? 'queued'} · {liveJourney.durationMs.toLocaleString()} ms</p>}
+      {liveJourney?.state === 'running' && <ol className="scientific-typed-journey-progress" aria-label="Journey stage progress">
+        {['Gmsh', 'VTK', 'SciPy', 'MATH3D'].map((stage, index) => <li key={stage}>{stage} · {index < journeyStageIndex ? 'completed' : index === journeyStageIndex ? 'running' : 'pending'}</li>)}
+      </ol>}
+      {liveJourney?.error && <p role="alert">{liveJourney.error}</p>}
+      {journeyEntry && <p>Latest saved journey: <code>{journeyEntry.jobId}</code> · {journeyEntry.state}</p>}
+      {!journeyEntry && !liveJourney && <p>No typed journey saved for this profile. Start with a successful CGAL Boolean using two distinct meshes.</p>}
+      {journeyEntry && !journeyResult && <p role="status">{native.pending ? 'Loading saved journey…' : 'Saved journey details are unavailable. Refresh or open History.'}</p>}
+      {native.errorAction === 'history-result' && native.error && !journeyResult && <p role="alert">Could not load saved journey: {native.error}</p>}
+      {journeyResult?.typedJourney && <ScientificTypedJourneyStages key={journeyResult.runId} result={journeyResult} native={native} />}
     </section>
   </section>
 }

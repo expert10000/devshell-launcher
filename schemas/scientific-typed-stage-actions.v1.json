@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "kind": "scientific.typed-stage-actions",
+  "stages": [
+    {
+      "id": "gmsh",
+      "label": "Generate tetrahedral volume",
+      "provider": "Gmsh",
+      "parentRecipe": "cgal.boolean",
+      "inputArtifact": "boolean-obj",
+      "operation": "gmsh.mesh",
+      "outputs": ["gmsh/volume.msh", "gmsh/results.json", "boundary/boundary.obj", "boundary/results.json"],
+      "note": "The 3D tetrahedral mesh and its extracted 2D boundary are separate artifacts. Mesh size is fixed at 0.5 mm for this version."
+    },
+    {
+      "id": "vtk",
+      "label": "Inspect extracted boundary",
+      "provider": "VTK",
+      "parentStage": "gmsh",
+      "inputArtifact": "boundary/boundary.obj",
+      "operation": "mesh.inspect",
+      "outputs": ["vtk/analysis.vtp", "vtk/preview.png", "vtk/results.json"],
+      "note": "VTK inspects the extracted surface, not the volume cells."
+    },
+    {
+      "id": "scipy",
+      "label": "Measure surface area",
+      "provider": "SciPy",
+      "parentStage": "vtk",
+      "inputArtifact": "vtk/analysis.vtp",
+      "operation": "scipy.measure",
+      "outputs": ["scipy/measurement.json"],
+      "note": "The area is recorded in mm² against the exact VTP hash and world frame."
+    },
+    {
+      "id": "math3d",
+      "label": "Save and cold-reopen in MATH3D",
+      "provider": "MATH3D",
+      "parentStage": "scipy",
+      "inputArtifact": "scipy/measurement.json",
+      "operation": "math3d.typed-import",
+      "outputs": ["converted.obj", "conversion.json", "typed-provenance.json", "product/vtk-mesh-document.json", "product/vtk-mesh-resource.bin", "product/read.m3dm", "product/product.json", "cold-reopen.json", "verification.json"],
+      "note": "The saved document, export and new-process reopen retain source and consumer identity."
+    }
+  ]
+}

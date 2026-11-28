@@ -6,6 +6,7 @@ import { ScientificArtifacts } from './ScientificArtifacts'
 import { MeshCanvas } from './ScientificMeshViewer'
 import { initialCamera } from './scientificCamera'
 import { ScientificTypedJourneyStages } from './ScientificTypedJourneyStages'
+import { ScientificTypedStageWorkspace } from './ScientificTypedStageWorkspace'
 import operationCatalog from '../../../../schemas/scientific-workbench-operations.v1.json'
 import './ScientificMeshWorkbench.css'
 
@@ -185,7 +186,8 @@ function ScientificMeshWorkbenchContent({ runtime, native, edited, onHistory, on
       {job && <ScientificArtifacts runtime={runtime} native={native} />}
     </section>
     <section aria-label="Workbench typed journey"><h4>4 · Typed journey</h4>
-      <p>Review the saved Boolean → Gmsh → VTK → SciPy → MATH3D path here. Opening this section does not run a job.</p>
+      <p>Continue the complete verified path from Boolean, or run Gmsh, VTK, SciPy and MATH3D as separate saved stages. Opening this section does not run a job.</p>
+      {runtime.kind === 'cgal' && <ScientificTypedStageWorkspace native={native} edited={edited} onHistory={onHistory} />}
       <div className="scientific-inspector-actions">
         <button onClick={onBoolean}>Open CGAL Boolean</button>
         <button disabled={native.pending} onClick={() => { journeyRequested.current = ''; native.send('', 'history') }}>Refresh saved journey</button>

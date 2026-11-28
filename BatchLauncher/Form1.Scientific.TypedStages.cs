@@ -194,6 +194,14 @@ public partial class Form1
                 var boundary = await ScientificTypedStageAsync(job, "boundary", "gmsh.extract-boundary", "gmsh-mesh", gmsh.Id,
                     parent.SourceCommit, parent.SourceSnapshotSha256, gmsh.Output, job.Directory,
                     gmshPrefix, "scientific-gmsh-boundary-extract.py", "boundary.obj", 120);
+                if (gmsh.Result["dimension"]?.GetValue<int>() != 3
+                    || gmsh.Result["tetrahedra"]?.GetValue<int>() <= 0
+                    || gmsh.Result["tetrahedralVolume"]?.GetValue<double>() <= 0
+                    || gmsh.Result["physicalGroups"]?["BooleanVolume"]?["dimension"]?.GetValue<int>() != 3
+                    || gmsh.Result["physicalGroups"]?["InputBoundary"]?["dimension"]?.GetValue<int>() != 2
+                    || boundary.Result["dimension"]?.GetValue<int>() != 2
+                    || boundary.Result["triangles"]?.GetValue<int>() <= 0)
+                    throw new InvalidDataException("Gmsh volume and extracted boundary dimensions or physical groups differ.");
                 evidence["gmsh"] = gmsh.Result.DeepClone();
                 evidence["boundary"] = boundary.Result.DeepClone();
             }

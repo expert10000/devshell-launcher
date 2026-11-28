@@ -213,6 +213,13 @@ public partial class Form1
                     job.Directory, vtkPrefix, "scientific-vtk-boundary-inspect.py", "analysis.vtp", 120);
                 if (vtk.Result["preview"]?["sha256"]?.GetValue<string>() != ScientificArtifactFiles.Hash(Path.Combine(job.Directory, "vtk", "preview.png")))
                     throw new InvalidDataException("VTK preview hash changed.");
+                var vtkArea = vtk.Result["surfaceArea"]?.GetValue<double>() ?? 0;
+                var vtkVolume = vtk.Result["enclosedVolume"]?.GetValue<double>() ?? 0;
+                var gmshVolume = evidence["gmsh"]?["tetrahedralVolume"]?.GetValue<double>() ?? 0;
+                if (vtk.Result["triangles"]?.GetValue<int>() <= 0 || !double.IsFinite(vtkArea) || vtkArea <= 0
+                    || !double.IsFinite(vtkVolume) || vtkVolume <= 0 || gmshVolume <= 0
+                    || Math.Abs(vtkVolume - gmshVolume) > gmshVolume * 0.02)
+                    throw new InvalidDataException("VTK surface facts disagree with the Gmsh volume boundary.");
                 evidence["vtk"] = vtk.Result.DeepClone();
             }
             else if (stage == "scipy")
@@ -221,6 +228,17 @@ public partial class Form1
                 var scipy = await ScientificTypedStageAsync(job, "scipy", "scipy.measure", "vtk-analysis", vtkId,
                     parent.SourceCommit, parent.SourceSnapshotSha256, Path.Combine(job.Directory, "vtk", "analysis.vtp"),
                     job.Directory, gmshPrefix, "scientific-scipy-surface-measure.py", "measurement.json", 120, measurement: true);
+                var measurement = scipy.Result["measurement"];
+                var measured = measurement?["value"]?.GetValue<double>() ?? double.NaN;
+                var independent = measurement?["independentValue"]?.GetValue<double>() ?? double.NaN;
+                var tolerance = measurement?["tolerance"]?.GetValue<double>() ?? double.NaN;
+                var vtkArea = evidence["vtk"]?["surfaceArea"]?.GetValue<double>() ?? double.NaN;
+                if (measurement?["unit"]?.GetValue<string>() != "mm2" || measurement["frame"]?.GetValue<string>() != "world"
+                    || measurement["sourceArtifactSha256"]?.GetValue<string>() != ScientificArtifactFiles.Hash(Path.Combine(job.Directory, "vtk", "analysis.vtp"))
+                    || !double.IsFinite(measured) || !double.IsFinite(independent) || !double.IsFinite(tolerance)
+                    || tolerance < 0 || measured <= 0 || Math.Abs(measured - independent) > tolerance
+                    || Math.Abs(measured - vtkArea) > tolerance)
+                    throw new InvalidDataException("SciPy measurement disagrees with the selected VTK surface or its unit and frame.");
                 evidence["scipy"] = scipy.Result.DeepClone();
             }
             else

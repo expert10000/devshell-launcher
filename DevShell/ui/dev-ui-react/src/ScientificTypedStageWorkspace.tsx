@@ -16,7 +16,7 @@ function stageFacts(result: ScientificRunResult, id: StageId) {
   if (!saved) return ''
   if (id === 'gmsh') return `3D volume: ${saved.gmsh?.tetrahedra?.toLocaleString() ?? 'unknown'} tetrahedra · ${metric(saved.gmsh?.tetrahedralVolume)} mm³. 2D extracted boundary: ${saved.boundary?.triangles?.toLocaleString() ?? 'unknown'} triangles. Groups: BooleanVolume (${saved.gmsh?.physicalGroups.BooleanVolume?.dimension ?? '?'}D), InputBoundary (${saved.gmsh?.physicalGroups.InputBoundary?.dimension ?? '?'}D).`
   if (id === 'vtk') return `${saved.vtk?.triangles?.toLocaleString() ?? 'unknown'} triangles · area ${metric(saved.vtk?.surfaceArea)} mm² · enclosed volume ${metric(saved.vtk?.enclosedVolume)} mm³`
-  if (id === 'scipy') return `${metric(saved.scipy?.measurement.value)} ${saved.scipy?.measurement.unit ?? 'mm²'} · ${saved.scipy?.measurement.frame ?? 'world'} frame`
+  if (id === 'scipy') return `${metric(saved.scipy?.measurement.value)} ${saved.scipy?.measurement.unit ?? 'mm²'} · ${saved.scipy?.measurement.frame ?? 'world'} frame · VTK area ${metric(saved.vtk?.surfaceArea)} mm² · difference ${metric(saved.scipy && saved.vtk ? Math.abs(saved.scipy.measurement.value - saved.vtk.surfaceArea) : undefined)} within tolerance ${metric(saved.scipy?.measurement.tolerance)}`
   return result.typedJourney ? `Document ${result.typedJourney.product.documentId} · cold reopen ${result.typedJourney.coldReopen.verdict} · ${result.typedJourney.verification.verdict}` : 'Awaiting verified MATH3D save and reopen'
 }
 
@@ -31,10 +31,12 @@ export function ScientificTypedStageWorkspace({ native, edited, onHistory }: { n
   const entries = (native.history ?? []).filter(item => item.runtimeId === 'cgal-win-conda' &&
     ['cgal.boolean', 'scientific.typed-stage', 'scientific.typed-journey'].includes(item.recipeId))
     .sort((left, right) => right.finishedAtUtc.localeCompare(left.finishedAtUtc))
-  const candidates = entries.slice(0, 24)
-  const toLoad = candidates.find(item => !native.historyResults[item.jobId] && !requested.current.has(item.jobId))
+  const candidates = entries.filter(item => item.recipeId !== 'scientific.typed-journey').slice(0, 24)
+  const toLoad = [...candidates.filter(item => item.recipeId === 'cgal.boolean'),
+    ...candidates.filter(item => item.recipeId === 'scientific.typed-stage')]
+    .find(item => !native.historyResults[item.jobId] && !requested.current.has(item.jobId))
   const live = native.jobs['cgal-win-conda']
-  const stageJob = live?.recipeId === 'scientific.typed-stage' || live?.result?.typedStage ? live : undefined
+  const stageJob = live?.recipeId === 'scientific.typed-stage' || live?.recipeId === 'scientific.typed-journey' ? live : undefined
 
   useEffect(() => {
     if (!toLoad || native.pending) return
@@ -55,8 +57,8 @@ export function ScientificTypedStageWorkspace({ native, edited, onHistory }: { n
 
   const parents = candidates.filter(item => {
     const result = native.historyResults[item.jobId]
-    return result?.state === 'succeeded' && (stageId === 'gmsh' ? item.recipeId === 'cgal.boolean' && !!result.boolean && !result.boolean.empty
-      : item.recipeId === 'scientific.typed-stage' && result.typedStage?.stage === previousStage[stageId])
+    return stageId === 'gmsh' ? item.recipeId === 'cgal.boolean' && item.state === 'succeeded'
+      : result?.state === 'succeeded' && item.recipeId === 'scientific.typed-stage' && result.typedStage?.stage === previousStage[stageId]
   })
   const selectedId = parents.some(item => item.jobId === parentId) ? parentId : parents[0]?.jobId ?? ''
   const parent = native.historyResults[selectedId]

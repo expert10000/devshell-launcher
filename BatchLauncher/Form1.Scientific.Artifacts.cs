@@ -130,7 +130,7 @@ public partial class Form1
             diagnostics.Add(new JsonObject { ["severity"] = "error", ["message"] = engineError });
         result["schemaVersion"] = 1; result["runId"] = job.Id; result["profileId"] = job.ProfileId;
         result["runtimeId"] = job.RuntimeId; result["recipeId"] = job.RecipeId;
-        if (job.RecipeId != "integration.math3d.native-boolean" || result["operation"] == null)
+        if (job.RecipeId is not ("integration.math3d.native-boolean" or "sage.exact.v1") || result["operation"] == null)
             result["operation"] = job.RecipeId;
         if (job.EnvironmentFingerprint != null)
         {
@@ -151,7 +151,7 @@ public partial class Form1
         result["versions"] = versions;
         if (job.CompilerVersion != null) versions["msvc"] = job.CompilerVersion;
         result["inputArtifacts"] = job.Request is { } request ? JsonNode.Parse(request.GetRawText())?["inputArtifacts"]?.DeepClone() ?? new JsonArray() : new JsonArray();
-        if (job.RecipeId != "integration.math3d.native-boolean" || result["provenance"] == null)
+        if (job.RecipeId is not ("integration.math3d.native-boolean" or "sage.exact.v1") || result["provenance"] == null)
             result["provenance"] = job.Request is { } invocation ? JsonNode.Parse(invocation.GetRawText())?["provenance"]?.DeepClone() ?? new JsonObject() : new JsonObject();
         result["steps"] = JsonSerializer.SerializeToNode(job.Steps, ScientificJson);
         if (job.State == "succeeded" && job.RecipeId == "compile-link")

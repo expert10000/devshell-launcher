@@ -21,7 +21,7 @@ internal static class ScientificArtifactFiles
         ".obj" => "model/obj", ".stl" => "model/stl", ".ply" => "application/ply",
         ".vtp" => "application/vnd.vtk.vtp", ".msh" => "application/vnd.gmsh.msh",
         ".geo" => "application/vnd.gmsh.geo", ".off" => "application/off", ".png" => "image/png",
-        ".m3dm" => "application/octet-stream", _ => "application/json"
+        ".m3dm" => "application/octet-stream", ".ipynb" => "application/x-ipynb+json", _ => "application/json"
     };
 
     internal static string Hash(string path)

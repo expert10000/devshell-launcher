@@ -33,6 +33,9 @@ def inspect(request_path):
             or request.get('lengthUnit') not in ('m', 'mm')
             or not isinstance(request.get('frame'), str) or not request['frame']):
         raise ValueError('Invalid typed VTK inspection request.')
+    preview_style = request.get('previewStyle', 'solid')
+    if preview_style not in ('solid', 'wireframe'):
+        raise ValueError('Preview style is outside the guarded typed-stage catalog.')
     record = request.get('inputArtifact')
     if not isinstance(record, dict) or not HEX.fullmatch(record.get('sha256', '')):
         raise ValueError('Gmsh boundary hash is missing.')
@@ -91,6 +94,8 @@ def inspect(request_path):
     actor = vtk.vtkActor()
     actor.SetMapper(mapper)
     actor.GetProperty().SetColor(0.28, 0.73, 0.84)
+    if preview_style == 'wireframe':
+        actor.GetProperty().SetRepresentationToWireframe()
     renderer = vtk.vtkRenderer()
     renderer.SetBackground(0.08, 0.12, 0.18)
     renderer.AddActor(actor)
@@ -118,6 +123,7 @@ def inspect(request_path):
               'inputHashes': {'gmsh-boundary': record['sha256']},
               'outputHashes': {'vtk-analysis': sha(output)}, 'lengthUnit': request['lengthUnit'],
               'frame': request['frame'], 'points': points, 'triangles': faces,
+              'previewStyle': preview_style,
               'boundaryEdges': 0, 'nonManifoldEdges': 0, 'surfaceArea': area,
               'areaUnit': request['lengthUnit'] + '2', 'enclosedVolume': volume,
               'volumeUnit': request['lengthUnit'] + '3', 'bounds': bounds,

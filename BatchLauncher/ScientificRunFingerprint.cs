@@ -153,6 +153,7 @@ public static class ScientificRunFingerprint
         if (recipeId is "scientific.typed-journey" or "scientific.typed-stage")
             names.AddRange(new[] { "BatchLauncher/Form1.Scientific.TypedJourney.cs",
                 "BatchLauncher/Form1.Scientific.TypedStages.cs", "schemas/scientific-typed-stage-actions.v1.json",
+                "schemas/scientific-typed-stage-actions.v2.json",
                 "tools/scientific-gmsh-boolean-volume.py", "tools/scientific-gmsh-boundary-extract.py",
                 "tools/scientific-vtk-boundary-inspect.py", "tools/scientific-scipy-surface-measure.py",
                 "tools/scientific-workbench-math3d-convert.py", "tools/math3d-vtk-read-product.mjs",

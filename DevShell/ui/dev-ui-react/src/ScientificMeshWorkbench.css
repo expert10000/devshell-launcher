@@ -33,3 +33,6 @@
 .scientific-primitive-controls { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem; margin: .8rem 0; }
 .scientific-primitive-controls label { display: grid; gap: .3rem; min-width: 8rem; }
 .scientific-primitive-controls input, .scientific-primitive-controls select { min-height: 2.25rem; }
+.scientific-typed-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.scientific-typed-comparison > div { min-width: 0; }
+@media (max-width: 850px) { .scientific-typed-comparison { grid-template-columns: 1fr; } }

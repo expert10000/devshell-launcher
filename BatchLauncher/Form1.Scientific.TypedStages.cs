@@ -117,7 +117,9 @@ public partial class Form1
         var parentId = request.GetProperty("jobId").GetString() ?? "";
         var selectedArtifact = request.GetProperty("artifactPath").GetString() ?? "";
         var definition = ScientificTypedStageDefinition(ScientificSourceRoot, stage);
-        var allowed = definition.GetProperty("options");
+        var hasOptions = definition.TryGetProperty("options", out var allowed);
+        if (stage != "math3d" && !hasOptions)
+            throw new InvalidDataException("Typed stage catalog has no guarded options for this stage.");
         var meshSize = stage == "gmsh" && request.TryGetProperty("meshSizeMm", out var requestedSize)
             ? requestedSize.GetDouble() : 0.5;
         var previewStyle = stage == "vtk" && request.TryGetProperty("previewStyle", out var requestedStyle)

@@ -38,6 +38,14 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: DevShell/ui/dev-ui-react/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build managed typed stage launcher
+        shell: pwsh
+        run: |
+          dotnet build BatchLauncher/BatchLauncher.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build typed journey desktop result flow
         shell: pwsh
         working-directory: DevShell/ui/dev-ui-react

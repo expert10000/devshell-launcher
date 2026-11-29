@@ -16,6 +16,8 @@ public partial class Form1
         if (!File.Exists(script) || !File.Exists(Math3DWorker)) throw new InvalidOperationException("Prepare the MATH3D native worker under Integration > Prepare & Run first.");
         var inputA = ScientificDatasetArtifact(parameters.InputAId);
         var inputB = ScientificDatasetArtifact(parameters.InputBId);
+        if (inputA["sha256"]?.GetValue<string>() == inputB["sha256"]?.GetValue<string>())
+            throw new InvalidOperationException("Mesh A and B must have distinct registered content hashes.");
         var rerunOf = request.TryGetProperty("rerunOf", out var replay) ? replay.GetString() : null;
         if (rerunOf != null)
         {

@@ -338,7 +338,8 @@ public static class ScientificRunFingerprint
                 "tools/scientific-cgal-repair-m3dm-roundtrip.py", "tools/math3d-cgal-repair-viewer.mjs" });
         if (recipeId == "matrix.cgal.real-mesh") names.Add("BatchLauncher/Form1.Scientific.RealMesh.cs");
         if (recipeId == "cgal.boolean") names.Add("BatchLauncher/Form1.Scientific.Boolean.cs");
-        if (recipeId == "datasets.import") names.Add("BatchLauncher/Form1.Scientific.MeshImport.cs");
+        if (recipeId == "datasets.import") names.AddRange(new[] { "BatchLauncher/Form1.Scientific.MeshImport.cs",
+            "BatchLauncher/ScientificMeshImports.cs", "BatchLauncher/ScientificPrimitiveMeshes.cs" });
         if (recipeId == "matrix.vtk.rejections") names.Add("BatchLauncher/Form1.Scientific.VtkRejections.cs");
         if (recipeId == "integration.math3d.native-boolean")
             names.AddRange(new[] { "BatchLauncher/Form1.Scientific.Math3DIntegration.cs", "tools/compare-math3d-native-worker.mjs", "tools/math3d-native-protocol.mjs" });

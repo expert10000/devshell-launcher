@@ -176,6 +176,27 @@ var userMesh = Path.Combine(directory, "my cube.obj");
 File.WriteAllText(userMesh, "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
 var originalBytes = File.ReadAllBytes(userMesh);
 var imported = ScientificMeshImports.Import(importRoot, userMesh);
+var primitiveRoot = Path.Combine(directory, "primitive-registry");
+var primitiveCube = ScientificPrimitiveMeshes.Parse("cube", 2);
+var primitiveTetra = ScientificPrimitiveMeshes.Parse("tetrahedron", 2);
+var cubeSource = ScientificPrimitiveMeshes.CreateSource(primitiveRoot, primitiveCube);
+var tetraSource = ScientificPrimitiveMeshes.CreateSource(primitiveRoot, primitiveTetra);
+Check(File.ReadAllText(cubeSource).Split('\n').Count(line => line.StartsWith("f ")) == 12
+    && File.ReadAllText(tetraSource).Split('\n').Count(line => line.StartsWith("f ")) == 4,
+    "generated cube and tetrahedron have bounded triangle surfaces");
+Check(ScientificPrimitiveMeshes.CreateSource(primitiveRoot, primitiveCube) == cubeSource
+    && ScientificArtifactFiles.Hash(cubeSource) != ScientificArtifactFiles.Hash(tetraSource),
+    "primitive bytes and hashes are deterministic and distinct");
+Reject(() => ScientificPrimitiveMeshes.Parse("sphere", 1), "unversioned primitive shape rejected");
+Reject(() => ScientificPrimitiveMeshes.Parse("cube", 0.1), "undersized primitive rejected");
+var primitiveEntry = ScientificMeshImports.Import(primitiveRoot, cubeSource);
+primitiveEntry = ScientificMeshImports.MarkPrimitive(primitiveRoot, primitiveEntry["id"]!.GetValue<string>(),
+    primitiveEntry["sha256"]!.GetValue<string>(), primitiveCube);
+Check(primitiveEntry["category"]!.GetValue<string>() == "Primitive"
+    && primitiveEntry["primitive"]!["lengthUnit"]!.GetValue<string>() == "mm",
+    "primitive provenance binds registered copy to millimetres and world frame");
+Reject(() => ScientificMeshImports.MarkPrimitive(primitiveRoot, primitiveEntry["id"]!.GetValue<string>(),
+    new string('0', 64), primitiveCube), "primitive cannot annotate another content hash");
 var importedId = imported["id"]!.GetValue<string>();
 var importedPath = ScientificArtifactFiles.ScopedFile(Path.Combine(importRoot, "datasets"), importedId);
 Check(File.ReadAllBytes(importedPath).SequenceEqual(originalBytes) && File.ReadAllBytes(userMesh).SequenceEqual(originalBytes), "mesh import copies exact bytes without changing the source");

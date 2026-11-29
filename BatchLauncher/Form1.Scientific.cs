@@ -235,6 +235,7 @@ public partial class Form1
                 : ScientificDriftDiagnosis(profileId,runtimeId,request.GetProperty("jobId").GetString()??"");
             else if(action=="history-boolean-draft")data=ScientificBooleanDraft(profileId,request.GetProperty("jobId").GetString()??"");
             else if(action=="import-meshes"){ScientificProviderRegistry.RequireAction(runtimeId,action);data=ScientificMeshImportStart(profileId,runtimeId);}
+            else if(action=="primitive-create"){ScientificProviderRegistry.RequireAction(runtimeId,action);data=ScientificPrimitiveStart(profileId,runtimeId,request);}
             else if(action=="workbench-math3d-handoff"){ScientificProviderRegistry.RequireAction(runtimeId,action);data=ScientificWorkbenchHandoffStart(profileId,runtimeId,request);}
             else if(action=="typed-journey"){ScientificProviderRegistry.RequireAction(runtimeId,action);data=ScientificTypedJourneyStart(profileId,runtimeId,request);}
             else if(action=="typed-stage"){ScientificProviderRegistry.RequireAction(runtimeId,action);data=ScientificTypedStageStart(profileId,runtimeId,request);}

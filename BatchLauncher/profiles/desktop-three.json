@@ -411,6 +411,15 @@
           "steps": [],
           "serviceAction": "start"
         },
+        "Jupyter - Verify Notebook Contract": {
+          "shell": "pwsh",
+          "cwd": "C:\\Users\\janko\\Documents\\DEVSHELL\\devshell-launcher\\JupyterWorkspace",
+          "steps": [
+            {
+              "run": "& '${vars.jupyterPython}' '..\\tools\\jupyter_notebook_contract.py' accept --workspace . --source notebooks\\04_reproducible_contract.ipynb --output-dir (Join-Path $env:LOCALAPPDATA 'DevShellLauncher\\jupyter-contract')"
+            }
+          ]
+        },
         "Jupyter - Open Lab": {
           "shell": "pwsh",
           "steps": [],
@@ -507,6 +516,7 @@
       },
       "quickTasks": [
         "Jupyter - Start Lab",
+        "Jupyter - Verify Notebook Contract",
         "Jupyter - Stop Lab",
         "Jupyter - Restart Lab",
         "Jupyter - Open Lab",

@@ -1,6 +1,6 @@
 # Sage exact worker (DS-SCI-016)
 
-`scientific-sage-worker.py` implements four bounded exact operations through SageMath in WSL: `rational.add`, `polynomial.factor`, `matrix.solve`, and `number-field.quadratic.inspect`. The last operation is fixed to Q(√2) and primes 2, 3, and 7. `scientific-sage-wsl.py` is a Windows transport that discovers the Sage Conda environment in the selected WSL distribution, maps paths with `wslpath`, and runs the worker without a DevShell process. Set `MATH3D_WSL_DISTRO` when the distribution is not `Ubuntu`.
+`scientific-sage-worker.py` implements four bounded exact operations through SageMath in WSL: `rational.add`, `polynomial.factor`, `matrix.solve`, and `number-field.quadratic.inspect`. The last operation is fixed to Q(√2) and primes 2, 3, and 7. `scientific-sage-wsl.py` is a Windows transport that discovers Sage in the selected WSL distribution, maps paths with `wslpath`, and runs the worker without a DevShell process. It uses a sibling Python in a Sage Conda environment or `sage -python` for distribution packages. Set `MATH3D_WSL_DISTRO` when the distribution is not `Ubuntu`.
 
 ```powershell
 python tools/scientific-sage-wsl.py probe

@@ -51,6 +51,12 @@ try {
     [join(root, 'tools', 'sage_jupyter_handoff.py'), 'verify', '--output-root', join(handoff.outputDirectory, 'handoff')],
     { encoding: 'utf8', timeout: 30000 }))
   assert.equal(verified.verdict, 'verified-typed-handoff')
+  await page.getByRole('navigation', { name: 'Scientific runtime sections' }).getByRole('button', { name: 'History' }).click()
+  await page.getByRole('button', { name: /^(Load|Refresh) history$/ }).click()
+  const row = page.locator('.scientific-history-scroll tbody tr').filter({ hasText: 'sage.notebook-handoff' }).first()
+  await row.getByRole('button', { name: 'Result' }).click()
+  await page.getByRole('status').filter({ hasText: 'Saved Sage → Jupyter notebook evidence:' }).getByText('current', { exact: true }).waitFor({ timeout: 120000 })
+  await page.getByRole('navigation', { name: 'Scientific runtime sections' }).getByRole('button', { name: 'Tests' }).click()
   const result = JSON.parse(readFileSync(join(exact.outputDirectory, 'exact', 'results.json'), 'utf8'))
   assert.equal(result.operation, 'rational.add')
   assert.equal(result.result.sum.numerator, '1')

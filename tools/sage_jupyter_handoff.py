@@ -76,11 +76,16 @@ def verify(directory):
     record = json.loads(record_path.read_text(encoding='utf-8'))
     if digest(record_path) != (directory / 'results.json.sha256').read_text().strip():
         raise ValueError('Notebook record hash changed.')
-    if record.get('kind') != 'sage.jupyter.typed-handoff.v1' or record.get('state') != 'succeeded':
+    if (record.get('schemaVersion') != 1 or record.get('kind') != 'sage.jupyter.typed-handoff.v1'
+            or record.get('state') != 'succeeded' or record.get('runtimeId') != 'sage-wsl'
+            or record.get('recipeId') != 'sage.notebook-handoff' or record.get('operation') != 'rational.add'
+            or record.get('result') != {'type': 'rational', 'numerator': '1', 'denominator': '2'}):
         raise ValueError('Notebook record is not a successful typed handoff.')
+    expected_files = {'sage-result.json', 'sage-request.json', 'source.ipynb', 'executed.ipynb',
+                      'kernels/sage-handoff/kernel.json'}
+    if set(record['hashes']) != expected_files:
+        raise ValueError('Notebook artifact manifest is incomplete or unexpected.')
     for name, expected in record['hashes'].items():
-        if name not in ('sage-result.json', 'sage-request.json', 'source.ipynb', 'executed.ipynb', 'kernels/sage-handoff/kernel.json'):
-            raise ValueError('Unexpected notebook artifact.')
         if digest(directory / name) != expected:
             raise ValueError(name + ' hash changed.')
     if record['sourceHashes'] != {'worker': digest(WORKER), 'notebook': digest(TEMPLATE), 'runner': digest(__file__)}:
@@ -107,7 +112,9 @@ def verify(directory):
     outputs(executed)
     copied = json.loads((directory / 'sage-result.json').read_text(encoding='utf-8'))
     request = json.loads((directory / 'sage-request.json').read_text(encoding='utf-8'))
-    if copied.get('runId') != request.get('runId') or copied['provenance']['requestSha256'] != digest(directory / 'sage-request.json'):
+    if (copied.get('runId') != request.get('runId') or copied.get('runId') != record['sageRunId']
+            or copied['provenance']['requestSha256'] != digest(directory / 'sage-request.json')
+            or copied['provenance']['workerSha256'] != digest(WORKER)):
         raise ValueError('Copied Sage request and result diverged.')
     result = copied['result']
     if exact(result['left']) + exact(result['right']) != exact(result['sum']) or exact(result['sum']) != Fraction(1, 2):

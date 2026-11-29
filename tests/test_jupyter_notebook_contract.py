@@ -51,6 +51,14 @@ with tempfile.TemporaryDirectory(prefix="devshell-jupyter-contract-") as tempora
     expect_rejected(lambda: contract.verify(manifest_path), "package inventory changed")
     manifest_path.write_text(original_manifest, encoding="utf-8")
 
+    replay_dir = root / "replay-evidence"
+    contract.accept(source, root, replay_dir)
+    contract.verify_replay(replay_dir)
+    replay_artifact = replay_dir / "replay/executed.ipynb"
+    replay_artifact.write_bytes(replay_artifact.read_bytes() + b" ")
+    expect_rejected(lambda: contract.verify_replay(replay_dir), "Executed notebook changed")
+    print("PASS: cold service restart reproduces outputs and rejects replay tampering")
+
     source.write_text(source.read_text(encoding="utf-8").replace("Fraction(1, 2)", "Fraction(2, 2)"), encoding="utf-8")
     expect_rejected(lambda: contract.verify(manifest_path), "Notebook source changed")
     print("PASS: environment drift and saved artifact/source tampering rejected")

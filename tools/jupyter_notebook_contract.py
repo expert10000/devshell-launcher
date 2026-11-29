@@ -64,6 +64,8 @@ def same_interpreter(left, right):
 def run(source, output_dir):
     source = source.resolve(strict=True)
     output_dir.mkdir(parents=True, exist_ok=True)
+    for name in ("executed.ipynb", "manifest.json"):
+        (output_dir / name).unlink(missing_ok=True)
     notebook = nbformat.read(source, as_version=4)
     kernel = source_record(notebook)["kernel"]
     if not kernel:
@@ -126,10 +128,33 @@ def verify(manifest_path):
     return manifest
 
 
+def verify_replay(output_dir):
+    output_dir = output_dir.resolve(strict=True)
+    record = json.loads((output_dir / "replay.json").read_text(encoding="utf-8"))
+    if record.get("schema") != "devshell.jupyter.replay.v1":
+        raise ValueError("Unknown notebook replay schema")
+    manifests = (output_dir / "manifest.json", output_dir / "replay" / "manifest.json")
+    if set(record.get("manifest_sha256", {})) != {"first", "second"}:
+        raise ValueError("Notebook replay manifest inventory changed")
+    for label, path in zip(("first", "second"), manifests):
+        if digest(path.read_bytes()) != record["manifest_sha256"][label]:
+            raise ValueError(f"{label} notebook manifest changed")
+    first, second = (verify(path) for path in manifests)
+    if first["source_sha256"] != second["source_sha256"] or first["environment"] != second["environment"]:
+        raise ValueError("Notebook source or environment differs across runs")
+    if first["artifacts"]["cell_outputs"] != second["artifacts"]["cell_outputs"]:
+        raise ValueError("Notebook outputs differ after service restart")
+    if record.get("cell_outputs_sha256") != first["artifacts"]["cell_outputs"]:
+        raise ValueError("Notebook replay output identity changed")
+    return record
+
+
 def accept(source, workspace, output_dir):
     source = source.resolve(strict=True)
     workspace = workspace.resolve(strict=True)
     source.relative_to(workspace)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "replay.json").unlink(missing_ok=True)
     controller_path = Path(__file__).resolve().parents[1] / "BatchLauncher/service_control.py"
     spec = importlib.util.spec_from_file_location("devshell_service_control", controller_path)
     controller = importlib.util.module_from_spec(spec)
@@ -137,22 +162,35 @@ def accept(source, workspace, output_dir):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
-    started = None
-    try:
-        started = controller.start(str(workspace), port, open_browser=False)
-        if started["state"] != "running":
-            raise RuntimeError(started["message"])
-        manifest_path = run(source, output_dir)
-    finally:
-        if started and started["state"] == "running":
-            stopped = controller.stop(str(workspace), port)
-            if stopped["state"] != "stopped":
-                raise RuntimeError(stopped["message"])
+    def cycle(destination):
+        started = None
+        try:
+            started = controller.start(str(workspace), port, open_browser=False)
+            if started["state"] != "running":
+                raise RuntimeError(started["message"])
+            return run(source, destination)
+        finally:
+            if started and started["state"] == "running":
+                stopped = controller.stop(str(workspace), port)
+                if stopped["state"] != "stopped":
+                    raise RuntimeError(stopped["message"])
+
+    first_path = cycle(output_dir)
+    second_path = cycle(output_dir / "replay")
+    first, second = verify(first_path), verify(second_path)
+    if first["artifacts"]["cell_outputs"] != second["artifacts"]["cell_outputs"]:
+        raise ValueError("Notebook outputs differ after service restart")
+    record = {
+        "schema": "devshell.jupyter.replay.v1",
+        "manifest_sha256": {"first": digest(first_path.read_bytes()), "second": digest(second_path.read_bytes())},
+        "cell_outputs_sha256": first["artifacts"]["cell_outputs"],
+    }
+    (output_dir / "replay.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "verify", "--manifest", str(manifest_path)],
+        [sys.executable, str(Path(__file__).resolve()), "verify-replay", "--output-dir", str(output_dir)],
         check=True,
     )
-    return manifest_path
+    return output_dir / "replay.json"
 
 
 def main():
@@ -163,6 +201,8 @@ def main():
     run_parser.add_argument("--output-dir", type=Path, required=True)
     verify_parser = subparsers.add_parser("verify")
     verify_parser.add_argument("--manifest", type=Path, required=True)
+    replay_parser = subparsers.add_parser("verify-replay")
+    replay_parser.add_argument("--output-dir", type=Path, required=True)
     accept_parser = subparsers.add_parser("accept")
     accept_parser.add_argument("--source", type=Path, required=True)
     accept_parser.add_argument("--workspace", type=Path, required=True)
@@ -171,7 +211,10 @@ def main():
     if args.action == "run":
         print(run(args.source, args.output_dir))
     elif args.action == "accept":
-        print(f"Jupyter start, execute, save, stop, and cold verify passed: {accept(args.source, args.workspace, args.output_dir)}")
+        print(f"Jupyter start, execute, stop, restart, replay, and cold verify passed: {accept(args.source, args.workspace, args.output_dir)}")
+    elif args.action == "verify-replay":
+        verified = verify_replay(args.output_dir)
+        print(f"Verified two saved notebook runs with output SHA-256 {verified['cell_outputs_sha256']}")
     else:
         verified = verify(args.manifest)
         print(f"Verified {verified['source']} and saved outputs")

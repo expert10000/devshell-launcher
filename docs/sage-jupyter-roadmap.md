@@ -9,9 +9,9 @@ Updated: 2026-11-30. Scientific mesh runtime expansion is paused. The signed six
 
 ## Next delivery
 
-1. **Sage exact Workbench.** Present the four versioned operations with bounded inputs, typed exact results, parent ring or field, diagnostics, cancellation, and verified History. Keep arbitrary Sage/Python expression execution outside this managed surface.
-2. **Sage qualification.** Add managed consumer reload, interruption and restart, source/environment drift, tamper rejection, and broker transport in increasing gates. Publish only operation-specific support reached by live evidence.
-3. **Jupyter notebook contract.** Pin interpreter, kernel, package inventory, notebook source hash, and output artifact hashes for a small deterministic notebook. Exercise start, execute, save, stop, cold reopen, and token-safe logs in DevShell.
-4. **Typed handoff.** Import a verified Sage exact result into a notebook as data with its field metadata and provenance; save the notebook and verify the relation after cold reopen. Do not turn the typed result into executable code.
+1. **Sage exact Workbench — bounded slice delivered on this branch.** The four versioned operations run as managed jobs with typed inputs, results, diagnostics, Stop, artifacts, and History. Arbitrary Sage/Python expressions remain outside this surface.
+2. **Jupyter notebook contract — fixed slice delivered on this branch.** One pinned kernel executes one fixed notebook; saved output, interpreter, packages, source, and kernel command have independent hash verification. The real DevShell panel path passed, and a changed saved notebook was rejected.
+3. **Typed handoff — fixed rational slice delivered on this branch.** A live Sage 1/3 + 1/6 result enters the notebook as typed data. The saved notebook cold verifier rechecks exact 1/2 reconstruction and its Sage request relation. This does not imply general exact-value interchange.
+4. **Next qualification gates.** Add managed restart recovery and cancellation for the notebook action, fresh source/environment drift checks in History, further exact domains, and broker transport. Publish only operation-specific support reached by live evidence.
 
 The existing Jupyter notebooks and Sage L3 records remain useful examples. They do not imply a qualified cross-product handoff.

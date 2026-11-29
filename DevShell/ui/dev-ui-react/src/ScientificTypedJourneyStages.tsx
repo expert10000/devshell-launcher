@@ -40,7 +40,7 @@ export function ScientificTypedJourneyStages({ result, native }: { result: Scien
           <div className="scientific-inspector-actions">
             {/\.(obj|vtp|m3dm)$/i.test(artifact.path) && <button disabled={native.pending} onClick={() => { setSelectedPath(artifact.path); open(artifact, 'history-preview') }}>Preview 3D</button>}
             {/\.png$/i.test(artifact.path) && <button disabled={native.pending} onClick={() => { setSelectedPath(artifact.path); open(artifact, 'history-image-preview') }}>Preview image</button>}
-            <button disabled={native.pending} onClick={() => open(artifact, 'history-open-artifact')}>Open</button>
+            {/\.(obj|stl|ply|vtp|m3dm|png)$/i.test(artifact.path) && <button disabled={native.pending} onClick={() => open(artifact, 'history-open-artifact')}>Open</button>}
             <button disabled={native.pending} onClick={() => open(artifact, 'history-reveal-artifact')}>Reveal</button>
           </div>
         </li>)}</ul>

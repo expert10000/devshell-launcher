@@ -170,7 +170,7 @@ try {
   assert.equal(stagedJourney.result.typedJourney.verification.verdict, 'verified-typed-product-relations')
   assert.equal(stagedJourney.result.typedJourney.coldReopen.newProcess, true)
   assert.equal(stagedJourney.result.typedJourney.product.consumerCommit, journey.result.typedJourney.product.consumerCommit)
-  await stages.getByRole('region', { name: 'Gmsh saved stage' }).getByText('gmsh/volume.msh').waitFor()
+  await stages.getByRole('region', { name: 'Gmsh saved stage' }).getByText('gmsh/volume.msh').first().waitFor()
   await stages.getByRole('region', { name: 'VTK saved stage' }).getByRole('button', { name: 'Preview image' }).click()
   await stages.getByRole('region', { name: 'Selected stage artifact preview' }).getByRole('img').waitFor()
   await nav.getByRole('button', { name: 'History', exact: true }).click()

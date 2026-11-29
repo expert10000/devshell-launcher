@@ -17,7 +17,7 @@ function stageFacts(result: ScientificRunResult, id: StageId) {
   if (id === 'gmsh') return `3D volume: ${saved.gmsh?.tetrahedra?.toLocaleString() ?? 'unknown'} tetrahedra · ${metric(saved.gmsh?.tetrahedralVolume)} mm³. 2D extracted boundary: ${saved.boundary?.triangles?.toLocaleString() ?? 'unknown'} triangles. Groups: BooleanVolume (${saved.gmsh?.physicalGroups.BooleanVolume?.dimension ?? '?'}D), InputBoundary (${saved.gmsh?.physicalGroups.InputBoundary?.dimension ?? '?'}D).`
   if (id === 'vtk') return `${saved.vtk?.triangles?.toLocaleString() ?? 'unknown'} triangles · area ${metric(saved.vtk?.surfaceArea)} mm² · enclosed volume ${metric(saved.vtk?.enclosedVolume)} mm³`
   if (id === 'scipy') return `${metric(saved.scipy?.measurement.value)} ${saved.scipy?.measurement.unit ?? 'mm²'} · ${saved.scipy?.measurement.frame ?? 'world'} frame · VTK area ${metric(saved.vtk?.surfaceArea)} mm² · difference ${metric(saved.scipy && saved.vtk ? Math.abs(saved.scipy.measurement.value - saved.vtk.surfaceArea) : undefined)} within tolerance ${metric(saved.scipy?.measurement.tolerance)}`
-  return result.typedJourney ? `Document ${result.typedJourney.product.documentId} · cold reopen ${result.typedJourney.coldReopen.verdict} · ${result.typedJourney.verification.verdict}` : 'Awaiting verified MATH3D save and reopen'
+  return result.typedJourney ? `Document ${result.typedJourney.product.documentId} · M3DM SHA-256 ${result.typedJourney.product.m3dmSha256} · consumer ${result.typedJourney.product.consumerCommit} · cold reopen ${result.typedJourney.coldReopen.verdict}, generation ${result.typedJourney.coldReopen.generation} · ${result.typedJourney.verification.verdict}` : 'Awaiting verified MATH3D save and reopen'
 }
 
 export function ScientificTypedStageWorkspace({ native, edited, onHistory }: { native: Native; edited: boolean; onHistory: (jobId?: string) => void }) {
@@ -103,12 +103,12 @@ export function ScientificTypedStageWorkspace({ native, edited, onHistory }: { n
       return <section key={item.id} aria-label={`${item.provider} saved stage`}>
         <h5>{item.provider} · {result ? 'saved' : 'awaiting run'}</h5>
         {result ? <><p>{stageFacts(result, item.id)}</p><p>Source <code>{result.typedStage?.sourceCommit.slice(0, 12)}</code> · parent <code>{result.typedStage?.parentRunId.slice(0, 12)}</code></p>
-          {item.id === 'gmsh' && <p>Open <code>gmsh/volume.msh</code> for tetrahedral cells. Preview <code>boundary/boundary.obj</code> for the extracted surface; the surface is a derived view of the volume.</p>}
+          {item.id === 'gmsh' && <p>Reveal <code>gmsh/volume.msh</code> for tetrahedral cells. Preview <code>boundary/boundary.obj</code> for the extracted surface; the surface is a derived view of the volume.</p>}
           <ul>{artifacts.map(artifact => <li key={artifact.path}><code>{artifact.path}</code><small>SHA-256 {artifact.sha256} · {artifact.bytes?.toLocaleString() ?? 'unknown'} bytes</small>
             <div className="scientific-inspector-actions">
               {/\.(obj|vtp|m3dm)$/i.test(artifact.path) && <button disabled={native.pending} onClick={() => { setSelectedPreview({ runId: result.runId, path: artifact.path }); open(result.runId, artifact.path, 'history-preview') }}>Preview 3D</button>}
               {/\.png$/i.test(artifact.path) && <button disabled={native.pending} onClick={() => { setSelectedPreview({ runId: result.runId, path: artifact.path }); open(result.runId, artifact.path, 'history-image-preview') }}>Preview image</button>}
-              <button disabled={native.pending} onClick={() => open(result.runId, artifact.path, 'history-open-artifact')}>Open</button>
+              {/\.(obj|stl|ply|vtp|m3dm|png)$/i.test(artifact.path) && <button disabled={native.pending} onClick={() => open(result.runId, artifact.path, 'history-open-artifact')}>Open</button>}
               <button disabled={native.pending} onClick={() => open(result.runId, artifact.path, 'history-reveal-artifact')}>Reveal</button>
             </div></li>)}</ul><button onClick={() => onHistory(result.runId)}>Open saved run in History</button></> : <p>{item.note}</p>}
       </section>

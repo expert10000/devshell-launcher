@@ -133,6 +133,7 @@ export function ScientificTypedStageWorkspace({ native, edited, onHistory }: { n
         {gmshSaved && <button disabled={native.pending} onClick={() => open(gmshSaved.jobId, 'boundary/boundary.obj', 'history-preview')}>Load volume exterior</button>}
         {vtkSaved && <button disabled={native.pending} onClick={() => open(vtkSaved.jobId, 'vtk/analysis.vtp', 'history-preview')}>Load VTK surface</button>}
       </div>
+      {native.errorAction === 'history-preview' && native.error && <p role="alert">Comparison preview failed: {native.error}</p>}
       <div className="scientific-typed-comparison">
         {volumeExterior && <MeshCanvas mesh={volumeExterior} camera={comparisonCamera} setCamera={setComparisonCamera} bounds={volumeExterior.bounds} after={false} label="GMSH / 3D volume exterior" />}
         {vtkSurface && <MeshCanvas mesh={vtkSurface} camera={comparisonCamera} setCamera={setComparisonCamera} bounds={vtkSurface.bounds} after label="VTK / analyzed 2D boundary" />}

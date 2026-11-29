@@ -52,7 +52,17 @@ try {
     { encoding: 'utf8', timeout: 30000 }))
   assert.equal(verified.verdict, 'verified-typed-handoff')
   await page.getByRole('navigation', { name: 'Scientific runtime sections' }).getByRole('button', { name: 'History' }).click()
+  await page.evaluate(() => {
+    window.__sageHistoryReceived = false
+    window.__sageHistoryListener = event => {
+      const message = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
+      if (message.type === 'scientific.runtime.result' && message.action === 'history') window.__sageHistoryReceived = true
+    }
+    window.chrome.webview.addEventListener('message', window.__sageHistoryListener)
+  })
   await page.getByRole('button', { name: /^(Load|Refresh) history$/ }).click()
+  await page.waitForFunction(() => window.__sageHistoryReceived)
+  await page.evaluate(() => window.chrome.webview.removeEventListener('message', window.__sageHistoryListener))
   const row = page.locator('.scientific-history-scroll tbody tr').filter({ hasText: 'sage.notebook-handoff' }).first()
   await row.getByRole('button', { name: 'Result' }).click()
   await page.getByRole('status').filter({ hasText: 'Saved Sage → Jupyter notebook evidence:' }).getByText('current', { exact: true }).waitFor({ timeout: 120000 })

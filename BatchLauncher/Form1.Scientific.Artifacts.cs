@@ -270,8 +270,11 @@ public partial class Form1
         string? inputSecond = null;
         var retainedBoolean = job.RecipeId == "cgal.boolean";
         var realMeshSuite = job.RecipeId == "matrix.cgal.real-mesh";
+        // Typed stages record an absolute, hash-checked upstream artifact rather than a dataset import.
+        // Render their registered output alone; never reinterpret that upstream path as a dataset path.
+        var typedStage = job.RecipeId is "scientific.typed-stage" or "scientific.typed-journey";
         foreach (var artifact in definition.GetProperty("inputArtifacts").EnumerateArray()
-            .Where(item => !retainedBoolean && !realMeshSuite && (datasetId == null || item.TryGetProperty("datasetId", out var id) && id.GetString() == datasetId)).Take(1))
+            .Where(item => !retainedBoolean && !realMeshSuite && !typedStage && (datasetId == null || item.TryGetProperty("datasetId", out var id) && id.GetString() == datasetId)).Take(1))
         {
             var file = artifact.GetProperty("path").GetString() ?? "";
             var root = Path.Combine(ScientificDataRoot, "datasets");

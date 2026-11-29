@@ -14,7 +14,8 @@ const python = process.env.DEVSHELL_JUPYTER_PYTHON
 const root = process.env.DEVSHELL_JUPYTER_ROOT
 const controller = join(import.meta.dirname, '..', 'BatchLauncher', 'service_control.py')
 assert.ok(python && root, 'Jupyter Python and workspace root are required')
-const profileHash = createHash('sha256').update('profile-laptop').digest('hex').toUpperCase()
+const profileId = process.env.DEVSHELL_JUPYTER_PROFILE || 'profile-laptop'
+const profileHash = createHash('sha256').update(profileId).digest('hex').toUpperCase()
 const stateRoot = join(process.env.LOCALAPPDATA, 'DevShellLauncher')
 const workspaceState = join(stateRoot, 'workspace-tabs', `${profileHash}.json`)
 const browserState = join(stateRoot, 'browser', profileHash, 'tabs.json')
@@ -49,7 +50,7 @@ async function authenticatedContents() {
 }
 
 async function centerMode() {
-  return page.evaluate(requestId => new Promise((resolve, reject) => {
+  return page.evaluate(({ requestId, profileId }) => new Promise((resolve, reject) => {
     const timer = setTimeout(() => { window.chrome.webview.removeEventListener('message', receive); reject(new Error('Browser slot status timed out')) }, 5000)
     const receive = event => {
       const message = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
@@ -59,8 +60,8 @@ async function centerMode() {
       resolve(message.mode)
     }
     window.chrome.webview.addEventListener('message', receive)
-    window.chrome.webview.postMessage({ type: 'workspace.browser.slot', action: 'status', profileId: 'profile-laptop', requestId })
-  }), randomUUID())
+    window.chrome.webview.postMessage({ type: 'workspace.browser.slot', action: 'status', profileId, requestId })
+  }), { requestId: randomUUID(), profileId })
 }
 
 async function waitForCenter() {
@@ -100,7 +101,7 @@ async function openAndCheck(action) {
 }
 
 try {
-  if (await profile.inputValue() !== 'profile-laptop') await profile.selectOption('profile-laptop')
+  if (await profile.inputValue() !== profileId) await profile.selectOption(profileId)
   await page.evaluate(() => {
     window.__jupyterReopenMessages = []
     window.__jupyterReopenReceive = event => {

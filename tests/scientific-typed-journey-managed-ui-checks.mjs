@@ -175,7 +175,7 @@ try {
   const comparison = stages.getByRole('region', { name: 'Volume exterior and VTK surface comparison' })
   await comparison.getByRole('button', { name: 'Load volume exterior' }).click()
   await comparison.getByRole('button', { name: 'Load VTK surface' }).click()
-  await comparison.locator('canvas').first().waitFor()
+  await comparison.locator('canvas').nth(1).waitFor()
   assert.equal(await comparison.locator('canvas').count(), 2)
   await nav.getByRole('button', { name: 'History', exact: true }).click()
   await main.getByRole('button', { name: /Refresh history|Load history/ }).click()

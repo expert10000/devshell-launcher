@@ -46,6 +46,8 @@ jobs:
         run: |
           dotnet build BatchLauncher/BatchLauncher.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build tools/scientific-broker/ScientificBroker.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build typed journey desktop result flow
         shell: pwsh
         working-directory: DevShell/ui/dev-ui-react

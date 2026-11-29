@@ -16,6 +16,7 @@
     <Compile Include="../../BatchLauncher/ScientificRepairFixtures.cs" Link="ScientificRepairFixtures.cs" />
     <Compile Include="../../BatchLauncher/ScientificArtifactFiles.cs" Link="ScientificArtifactFiles.cs" />
     <Compile Include="../../BatchLauncher/ScientificMeshImports.cs" Link="ScientificMeshImports.cs" />
+    <Compile Include="../../BatchLauncher/ScientificPrimitiveMeshes.cs" Link="ScientificPrimitiveMeshes.cs" />
     <EmbeddedResource Include="../../schemas/scientific-capabilities.v1.json" LogicalName="ScientificCapabilities" />
   </ItemGroup>
 </Project>

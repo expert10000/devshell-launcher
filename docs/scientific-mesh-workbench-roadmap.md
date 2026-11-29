@@ -20,7 +20,7 @@ The workbench has **Object** (registered local copy, hash, format and validation
 |---|---|---|
 | CGAL | Validate, guarded isotropic remesh, orientation repair, bounded hole fill | Existing `cgal-recipe` adapter and OBJ output; closed/open input rules shown per operation |
 | VTK | Inspect, simplify, compute normals | Existing `recipe` adapter and VTP output; topology and auto-orientation restrictions shown per operation |
-| Gmsh | Bounded Boolean-surface tetrahedral generation in the typed stage workspace | Separate 3D MSH and derived 2D boundary; fixed 0.5 mm mesh size in v1 |
+| Gmsh | Bounded Boolean-surface tetrahedral generation in the typed stage workspace | Separate 3D MSH and derived 2D boundary; v2 target sizes 0.35, 0.5, and 0.75 mm |
 | Python/SciPy, SageMath | SciPy surface-area measurement in the typed stage workspace; broader numeric and exact panels remain scoped | The selected VTP hash, squared unit, frame and tolerance are checked; no other installed operation is implied |
 
 The versioned `schemas/scientific-workbench-operations.v1.json` is shared by the UI and native validator. Native allowlists, dataset hashes, output paths, timeouts and owned process cancellation remain authoritative. Capability labels distinguish **available action**, **qualified scope**, **current evidence**, and **unsupported input**. The manual provider choice and inspection ranking abstention remain explicit.
@@ -40,10 +40,10 @@ The versioned `schemas/scientific-workbench-operations.v1.json` is shared by the
 
 ## Next bounded expansion
 
-1. Measure publication time by build and verification stage, reuse already verified sealed dependencies during report construction, and keep independent report and offline verification.
-2. Create deterministic, hash-pinned primitives in Workbench and select distinct registered A/B meshes with topology status, length unit and frame visible before CGAL Boolean.
-3. Version guarded Gmsh and downstream analysis choices. Keep volume cells and extracted boundary separate, enforce typed units and parameters, and synchronize geometry and textual measurements.
-4. Requalify the expanded scope at the final merged HEAD using independent shape and pathological cases, installed DevShell, broker and pulled MATH3D, then publish signed portable evidence.
+1. **Implemented; current-HEAD release pending.** Publication measures build and verification stages and reuses verified sealed dependencies during report construction. Independent report and offline verification remain separate.
+2. **Implemented; live gate required.** The Workbench creates deterministic cube and tetrahedron OBJ sources, validates registered copies with CGAL, records hash, millimetre unit and world frame, and selects distinct A/B content before Boolean.
+3. **Implemented; live gate required.** The v2 stage catalog guards Gmsh target sizes and VTK preview styles; SciPy is deliberately restricted to surface area. Synchronized views compare the derived volume exterior and VTK surface. Interior tetrahedra remain a separate MSH artifact and textual count.
+4. **Release gate.** Requalify the expanded scope at the final merged HEAD with managed primitive creation, changed-artifact rejection, cancellation, installed DevShell, broker and pulled MATH3D cold reopen. Publish signed portable evidence only after those gates pass.
 
 ## Acceptance before calling this complete
 
@@ -52,4 +52,4 @@ The versioned `schemas/scientific-workbench-operations.v1.json` is shared by the
 - Exercise a successful output, an expected rejection, cancellation, restart, and saved-document reload in the real desktop app.
 - Keep qualified class boundaries and ranking abstention visible. Do not promote support based on an attractive preview or an unverified worker result.
 
-The local `ScientificArtifactChecks` suite passed 183 checks through the shared catalog and provider handoff allowlist. Live runs are recorded in the Workbench evidence notes. The `25cbf82` release verified 163 six-capability payloads and 27 typed journey payloads with trusted signatures. Run the current-HEAD release gates again after source or MATH3D consumer drift; a screenshot or historical bundle does not promote newer source support.
+The local `ScientificArtifactChecks` suite passed 189 checks through the shared catalog and provider handoff allowlist. Live runs are recorded in the Workbench evidence notes. The `25cbf82` release verified 163 six-capability payloads and 27 typed journey payloads with trusted signatures. Run the current-HEAD release gates again after source or MATH3D consumer drift; a screenshot or historical bundle does not promote newer source support.

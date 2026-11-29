@@ -24,7 +24,8 @@ class TypedStageCatalogTests(unittest.TestCase):
                 module = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(module)
                 request_path.write_text(json.dumps({**base, 'operation': operation,
-                    'inputId': input_id, 'workingDirectory': directory, choice: rejected}), encoding='utf-8')
+                    'inputId': input_id, 'workingDirectory': str(request_path.resolve().parent),
+                    choice: rejected}), encoding='utf-8')
                 with self.assertRaisesRegex(ValueError, 'guarded typed-stage catalog'):
                     (module.inspect if operation == 'mesh.inspect' else module.measure)(request_path)
 

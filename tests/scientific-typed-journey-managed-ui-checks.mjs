@@ -1,6 +1,5 @@
 // Opt-in live DevShell journey. Run against a clean committed checkout and pulled MATH3D.
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,34 +11,8 @@ const root = process.env.DEVSHELL_TYPED_WORKTREE_ROOT || join(import.meta.dirnam
 const { chromium } = require(join(root, 'DevShell', 'ui', 'dev-ui-react', 'node_modules', 'playwright-core'))
 const dataRoot = join(root, '.scientific')
 const runs = join(dataRoot, 'runs')
-const datasets = join(dataRoot, 'datasets')
-const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 assert.ok(process.env.DEVSHELL_CDP_URL, 'Set DEVSHELL_CDP_URL to the owned DevShell CDP endpoint.')
-mkdirSync(runs, { recursive: true }); mkdirSync(datasets, { recursive: true })
-
-// Known, outward closed primitive and an independent scaled source copy.
-const original = readFileSync(join(root, 'scientific', 'fixtures', 'cgal-repair-quad', 'cube-closed.obj'), 'utf8')
-const smaller = original.split(/\r?\n/).map(line => line.startsWith('v ')
-  ? `v ${line.slice(2).split(' ').map(value => String(Number(value) / 2)).join(' ')}` : line).join('\n')
-const entries = [original, smaller].map((content, index) => {
-  const bytes = Buffer.from(content)
-  const hash = sha(bytes)
-  const name = index ? 'cube-half.obj' : 'cube-full.obj'
-  const id = `imported/${hash}/mesh-${name}`
-  const path = join(datasets, ...id.split('/'))
-  mkdirSync(join(datasets, 'imported', hash), { recursive: true })
-  if (existsSync(path)) assert.equal(sha(readFileSync(path)), hash)
-  else writeFileSync(path, bytes)
-  return { id, path: id, name, category: 'Imported', bytes: bytes.length, sha256: hash,
-    sourcePath: name, sourceRoot: 'authored test fixture', expectedProblem: false, validation: { state: 'not-checked' } }
-})
-assert.notEqual(entries[0].sha256, entries[1].sha256)
-const manifestPath = join(datasets, 'manifest.json')
-const existing = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : { schemaVersion: 1, entries: [] }
-assert.equal(existing.schemaVersion, 1)
-assert.ok(Array.isArray(existing.entries))
-writeFileSync(manifestPath, JSON.stringify({ ...existing,
-  entries: [...existing.entries.filter(item => !entries.some(entry => entry.id === item.id)), ...entries] }))
+mkdirSync(runs, { recursive: true })
 
 async function completed(before, recipeId, expected = 'succeeded', timeoutMs = 600_000) {
   const deadline = Date.now() + timeoutMs
@@ -83,6 +56,28 @@ try {
     await nav.getByRole('button', { name: 'Boolean', exact: true }).click()
     await panel.getByRole('button', { name: 'Refresh inputs and readiness' }).click()
   }
+  const primitiveRuns = []
+  for (const [shape, size] of [['cube', '2'], ['tetrahedron', '1.5']]) {
+    await panel.getByLabel('Primitive shape').selectOption(shape)
+    await panel.getByLabel('Primitive size in mm').fill(size)
+    const beforePrimitive = new Set(readdirSync(runs))
+    await panel.getByRole('button', { name: 'Create and validate primitive' }).click()
+    const imported = await completed(beforePrimitive, 'datasets.import')
+    const entry = imported.result.imports[0]
+    assert.equal(entry.state, 'passed')
+    assert.ok(entry.id && /^[0-9a-f]{64}$/.test(entry.sha256))
+    primitiveRuns.push(entry)
+  }
+  const entries = primitiveRuns
+  assert.notEqual(entries[0].sha256, entries[1].sha256)
+  await nav.getByRole('button', { name: 'Workbench', exact: true }).click()
+  const object = main.getByLabel('Mesh input')
+  await object.getByLabel('Workbench object').selectOption(entries[0].id)
+  const workbenchJourneyStart = main.getByRole('region', { name: 'Workbench typed journey' })
+  await workbenchJourneyStart.getByLabel('Workbench Boolean mesh B').selectOption(entries[1].id)
+  await workbenchJourneyStart.getByRole('button', { name: 'Open CGAL Boolean' }).click()
+  assert.equal(await panel.getByLabel('Boolean mesh A').inputValue(), entries[0].id)
+  assert.equal(await panel.getByLabel('Boolean mesh B').inputValue(), entries[1].id)
   await panel.getByLabel('Boolean mesh A').selectOption(entries[0].id)
   await panel.getByLabel('Boolean mesh B').selectOption(entries[1].id)
   await panel.getByLabel('Boolean operation').selectOption('union')
@@ -121,10 +116,12 @@ try {
   await stageParent.locator(`option[value="${boolean.result.runId}"]`).waitFor({ state: 'attached' })
   await stageParent.selectOption(boolean.result.runId)
   const beforeGmshStage = new Set(readdirSync(runs))
+  await stages.getByLabel('Gmsh target size').selectOption('0.75')
   await stages.getByRole('button', { name: 'Run Gmsh stage' }).click()
   const gmshStage = await completed(beforeGmshStage, 'scientific.typed-stage')
   assert.equal(gmshStage.result.typedStage.stage, 'gmsh')
   assert.equal(gmshStage.result.typedStage.gmsh.dimension, 3)
+  assert.equal(gmshStage.result.typedStage.meshSizeMm, 0.75)
   assert.ok(gmshStage.result.artifacts.some(item => item.path === 'gmsh/volume.msh'))
   assert.ok(gmshStage.result.artifacts.some(item => item.path === 'boundary/boundary.obj'))
   await nextOperation.selectOption('vtk')
@@ -138,10 +135,12 @@ try {
     await stages.getByRole('alert').filter({ hasText: /artifact changed|hash/i }).waitFor()
   } finally { writeFileSync(boundary, originalBoundary) }
   const beforeVtkStage = new Set(readdirSync(runs))
+  await stages.getByLabel('VTK preview style').selectOption('wireframe')
   await stages.getByRole('button', { name: 'Run VTK stage' }).click()
   const vtkStage = await completed(beforeVtkStage, 'scientific.typed-stage')
   assert.equal(vtkStage.result.typedStage.stage, 'vtk')
   assert.equal(vtkStage.result.typedStage.parentRunId, gmshStage.result.runId)
+  assert.equal(vtkStage.result.typedStage.previewStyle, 'wireframe')
   assert.ok(vtkStage.result.typedStage.vtk.surfaceArea > 0)
   assert.ok(Math.abs(vtkStage.result.typedStage.vtk.enclosedVolume - gmshStage.result.typedStage.gmsh.tetrahedralVolume)
     <= gmshStage.result.typedStage.gmsh.tetrahedralVolume * 0.02)
@@ -173,6 +172,11 @@ try {
   await stages.getByRole('region', { name: 'Gmsh saved stage' }).getByText('gmsh/volume.msh').first().waitFor()
   await stages.getByRole('region', { name: 'VTK saved stage' }).getByRole('button', { name: 'Preview image' }).click()
   await stages.getByRole('region', { name: 'Selected stage artifact preview' }).getByRole('img').waitFor()
+  const comparison = stages.getByRole('region', { name: 'Volume exterior and VTK surface comparison' })
+  await comparison.getByRole('button', { name: 'Load volume exterior' }).click()
+  await comparison.getByRole('button', { name: 'Load VTK surface' }).click()
+  await comparison.locator('canvas').first().waitFor()
+  assert.equal(await comparison.locator('canvas').count(), 2)
   await nav.getByRole('button', { name: 'History', exact: true }).click()
   await main.getByRole('button', { name: /Refresh history|Load history/ }).click()
   await main.locator(`[data-run-id="${journey.result.runId}"]`).getByRole('button', { name: 'Result' }).click()
@@ -192,6 +196,7 @@ try {
   const cancelled = await completed(beforeCancelled, 'scientific.typed-journey', 'cancelled')
   assert.equal(cancelled.result.artifacts.length, 0)
   console.log(JSON.stringify({ verdict: 'managed-typed-journey-passed', booleanRunId: boolean.result.runId,
+    primitiveInputHashes: entries.map(item => item.sha256),
     journeyRunId: journey.result.runId, stagedJourneyRunId: stagedJourney.result.runId,
     gmshStageRunId: gmshStage.result.runId, vtkStageRunId: vtkStage.result.runId,
     scipyStageRunId: scipyStage.result.runId, cancelledRunId: cancelled.result.runId,

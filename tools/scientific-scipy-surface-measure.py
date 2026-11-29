@@ -42,6 +42,8 @@ def measure(request_path):
             or not isinstance(request.get('frame'), str) or not request['frame']
             or request.get('workingDirectory') != str(directory)):
         raise ValueError('Invalid typed SciPy measurement request.')
+    if request.get('measurementKind', 'surface-area') != 'surface-area':
+        raise ValueError('Measurement kind is outside the guarded typed-stage catalog.')
     input_record = request.get('inputArtifact')
     if not isinstance(input_record, dict) or not HASH.fullmatch(input_record.get('sha256', '')):
         raise ValueError('Input artifact hash is missing.')

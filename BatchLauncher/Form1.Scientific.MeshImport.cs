@@ -31,7 +31,29 @@ public partial class Form1
         catch { _scientificGate.Release(); throw; }
     }
 
-    private async Task ScientificMeshImportRunAsync(ScientificJob job, string[] files)
+    private object ScientificPrimitiveStart(string profileId, string runtimeId, JsonElement request)
+    {
+        if (runtimeId != "cgal-win-conda") throw new InvalidOperationException("Select CGAL to create a mesh primitive.");
+        var spec = ScientificPrimitiveMeshes.Parse(request.GetProperty("shape").GetString() ?? "",
+            request.GetProperty("sizeMm").GetDouble());
+        if (!_scientificGate.Wait(0)) throw new InvalidOperationException("Another Scientific job is running; stop or wait for it.");
+        try
+        {
+            var source = ScientificPrimitiveMeshes.CreateSource(ScientificDataRoot, spec);
+            var id = Guid.NewGuid().ToString("N");
+            var directory = Path.Combine(ScientificDataRoot, "runs", id);
+            Directory.CreateDirectory(directory);
+            var job = new ScientificJob { Id = id, ProfileId = profileId, RuntimeId = runtimeId,
+                RecipeId = "datasets.import", Directory = directory };
+            ScientificWriteRequest(job, JsonSerializer.SerializeToElement(new { primitive = ScientificPrimitiveMeshes.Provenance(spec) }));
+            _scientificJobs[profileId + ":" + runtimeId] = job;
+            _ = ScientificMeshImportRunAsync(job, new[] { source }, spec);
+            return ScientificJobSnapshot(job);
+        }
+        catch { _scientificGate.Release(); throw; }
+    }
+
+    private async Task ScientificMeshImportRunAsync(ScientificJob job, string[] files, ScientificPrimitiveMeshes.Spec? primitive = null)
     {
         await Task.Yield();
         var timer = Stopwatch.StartNew();
@@ -50,6 +72,9 @@ public partial class Form1
                     if (!ScientificMeshImports.Accepts(job.RuntimeId, files[index]))
                         throw new InvalidOperationException("The selected provider does not accept this mesh format for registration.");
                     entry = await Task.Run(() => ScientificMeshImports.Import(ScientificDataRoot, files[index], job.Cancellation.Token));
+                    if (primitive != null)
+                        entry = ScientificMeshImports.MarkPrimitive(ScientificDataRoot,
+                            entry["id"]!.GetValue<string>(), entry["sha256"]!.GetValue<string>(), primitive);
                     record["id"] = entry["id"]!.DeepClone(); record["sha256"] = entry["sha256"]!.DeepClone(); record["bytes"] = entry["bytes"]!.DeepClone();
                     if (job.RuntimeId == "vtk-win-conda")
                     {

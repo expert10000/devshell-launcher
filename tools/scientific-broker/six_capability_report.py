@@ -64,12 +64,15 @@ def source_run(repo, dataset, root, name, python, worker=None, operation=None):
 
 
 def compare(record, output_root, repetitions=5, shared_inspect_record=None,
-            advisor_record=None, product_record=None, class_record=None, desktop_journey_record=None):
+            advisor_record=None, product_record=None, class_record=None, desktop_journey_record=None,
+            verified=None):
     if repetitions < 3 or repetitions > 15:
         raise ValueError('Use 3–15 measured repetitions.')
     if not all((shared_inspect_record, advisor_record, product_record, class_record, desktop_journey_record)):
         raise ValueError('Six-capability report requires shared, class, advisor, product and desktop journey evidence.')
-    release = verify_release(record)
+    # Publication already verified each sealed dependency. Its cache rechecks the
+    # content witness on access; standalone report creation still verifies here.
+    release = verified.get('release', record) if verified else verify_release(record)
     repo = Path(release['repo'])
     certified = json.loads((Path(record).parent / 'certified.json').read_text(encoding='utf-8'))
     entries = {(item['runtimeId'], item['capabilityId']): item for item in certified['certifiedCapabilities']}
@@ -131,7 +134,7 @@ def compare(record, output_root, repetitions=5, shared_inspect_record=None,
     shared = None
     if shared_inspect_record:
         from comparable_inspect import verify as verify_shared
-        shared = verify_shared(shared_inspect_record)
+        shared = verified.get('shared', shared_inspect_record) if verified else verify_shared(shared_inspect_record)
         if shared['releaseRecordSha256'] != sha(record) or shared['sourceCommit'] != release['sourceCommit']:
             raise ValueError('Shared inspection scope is from another release.')
         matrix['sharedInspect'] = {'record': str(Path(shared_inspect_record).resolve()),
@@ -140,9 +143,11 @@ def compare(record, output_root, repetitions=5, shared_inspect_record=None,
                                    'tiers': list(shared['tiers'])}
     from advisor import verify_shared_advice
     from math3d_inspect_product import verify as verify_product
-    advice = verify_shared_advice(advisor_record)
-    product = json.loads(Path(product_record).read_text(encoding='utf-8'))
-    verify_product(product_record, shared_inspect_record, product['inputPath'])
+    advice = verified.get('advice', advisor_record) if verified else verify_shared_advice(advisor_record)
+    product = (verified.get('product', product_record) if verified
+               else json.loads(Path(product_record).read_text(encoding='utf-8')))
+    if not verified:
+        verify_product(product_record, shared_inspect_record, product['inputPath'])
     if (advice['scopeRecordSha256'] != sha(shared_inspect_record)
             or product['scopeRecordSha256'] != sha(shared_inspect_record)):
         raise ValueError('Advisor or product uses another shared scope.')
@@ -154,8 +159,9 @@ def compare(record, output_root, repetitions=5, shared_inspect_record=None,
     from class_inspect_qualification import verify as verify_classes
     from desktop_inspect_journey import verify as verify_journey
     from inspect_ranking import policy as ranking_policy, rank_class
-    classes = verify_classes(class_record)
-    journey = verify_journey(desktop_journey_record, record, class_record)
+    classes = verified.get('classes', class_record) if verified else verify_classes(class_record)
+    journey = (verified.get('desktop', desktop_journey_record) if verified
+               else verify_journey(desktop_journey_record, record, class_record))
     ranking, ranking_hash = ranking_policy(repo)
     if classes['releaseRecordSha256'] != sha(record) or journey['classRecordSha256'] != sha(class_record):
         raise ValueError('Bounded inspection or desktop journey belongs to another release.')

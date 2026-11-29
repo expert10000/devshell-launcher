@@ -4,23 +4,26 @@ import type { useScientificRuntime } from './useScientificRuntime'
 
 type Props = {
   runtime: RuntimeProfile; native: ReturnType<typeof useScientificRuntime>; edited: boolean
+  initialAId?: string; initialBId?: string
   onArtifacts: () => void; onHistory: () => void; onPrepare: () => void; onCompare: (original: string, rerun: string) => void
 }
 export function ScientificBooleanPanel(props: Props) {
-  return <ScientificBooleanPanelContent key={`${props.native.profileId}:${props.runtime.id}:${props.native.booleanDraft?.draftId ?? ''}`} {...props} />
+  return <ScientificBooleanPanelContent key={`${props.native.profileId}:${props.runtime.id}:${props.native.booleanDraft?.draftId ?? ''}:${props.initialAId ?? ''}:${props.initialBId ?? ''}`} {...props} />
 }
-function ScientificBooleanPanelContent({ runtime, native, edited, onArtifacts, onHistory, onPrepare, onCompare }: Props) {
+function ScientificBooleanPanelContent({ runtime, native, edited, initialAId, initialBId, onArtifacts, onHistory, onPrepare, onCompare }: Props) {
   const panel = useRef<HTMLElement>(null)
   const refreshedImport = useRef('')
   const draft = native.booleanDraft
   const initial = runtime.id === 'cgal-win-conda' ? draft?.parameters : undefined
   const [rerunOf, setRerunOf] = useState<string | undefined>(initial ? draft?.sourceJobId : undefined)
-  const [a, setA] = useState(initial?.inputAId ?? '')
-  const [b, setB] = useState(initial?.inputBId ?? '')
+  const [a, setA] = useState(initial?.inputAId ?? initialAId ?? '')
+  const [b, setB] = useState(initial?.inputBId ?? initialBId ?? '')
   const [operation, setOperation] = useState(initial?.operation ?? 'union')
   const [scale, setScale] = useState(initial ? String(initial.scaleB) : '1')
   const [translation, setTranslation] = useState(initial ? initial.translateB.map(String) : ['0', '0', '0'])
   const [output, setOutput] = useState(initial?.outputName ?? 'boolean-result.m3dm')
+  const [primitiveShape, setPrimitiveShape] = useState('cube')
+  const [primitiveSize, setPrimitiveSize] = useState('2')
   useEffect(() => { native.send(runtime.id, 'datasets'); native.send(runtime.id, 'math3d-readiness') }, [native.profileId, runtime.id])
   useEffect(() => {
     if (!draft || runtime.id !== 'cgal-win-conda') return
@@ -36,11 +39,14 @@ function ScientificBooleanPanelContent({ runtime, native, edited, onArtifacts, o
   const preferred = inputs.find(item => item.id === 'math3d/basic/02_cube.obj')?.id ?? inputs[0]?.id ?? ''
   const inputAId = a || preferred
   const inputBId = b || preferred
+  const selectedA = inputs.find(item => item.id === inputAId)
+  const selectedB = inputs.find(item => item.id === inputBId)
+  const distinct = !!selectedA && !!selectedB && selectedA.sha256 !== selectedB.sha256
   const parameters = { inputAId, inputBId, operation, outputName: output, scaleB: Number(scale), translateB: translation.map(Number) }
   const needed = ['node', 'harness', 'environment', 'compiler', 'adapter', 'worker']
   const missing = native.math3dReadiness?.checks.filter(check => needed.includes(check.id) && !check.ready)
   const ready = !!native.math3dReadiness && !missing?.length
-  const valid = inputs.some(item => item.id === inputAId) && inputs.some(item => item.id === inputBId) && scale.trim() !== '' && Number.isFinite(parameters.scaleB) && parameters.scaleB >= 0.000001 && parameters.scaleB <= 1000
+  const valid = distinct && scale.trim() !== '' && Number.isFinite(parameters.scaleB) && parameters.scaleB >= 0.000001 && parameters.scaleB <= 1000
     && translation.every(value => value.trim() !== '' && Number.isFinite(Number(value)) && Math.abs(Number(value)) <= 1000000)
     && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}\.m3dm$/.test(output) && !/^operand-[ab]\.m3dm$/i.test(output)
   const canRun = valid && ready && !edited && runtime.id === 'cgal-win-conda' && !native.busy && !native.pending
@@ -51,8 +57,14 @@ function ScientificBooleanPanelContent({ runtime, native, edited, onArtifacts, o
     <h3>Boolean operation</h3>
     <p>Choose two registered meshes. Both inputs are validated before the operation; each run saves its result and input snapshots in History.</p>
     <div className="scientific-inspector-actions"><button type="button" disabled={native.busy || native.pending} onClick={() => native.send(runtime.id, 'import-meshes')}>Import meshes...</button><span>OBJ / STL / PLY / OFF, up to 16 files, 32 MiB each. Copies are registered and checked with CGAL.</span></div>
+    <div className="scientific-primitive-controls" aria-label="Create mesh primitive">
+      <label>Primitive<select aria-label="Primitive shape" value={primitiveShape} onChange={event => setPrimitiveShape(event.target.value)}><option value="cube">Cube</option><option value="tetrahedron">Tetrahedron</option></select></label>
+      <label>Size (mm)<input aria-label="Primitive size in mm" type="number" min="0.25" max="8" step="any" value={primitiveSize} onChange={event => setPrimitiveSize(event.target.value)} /></label>
+      <button type="button" disabled={native.busy || native.pending || !primitiveSize.trim() || !Number.isFinite(Number(primitiveSize)) || Number(primitiveSize) < 0.25 || Number(primitiveSize) > 8} onClick={() => native.send(runtime.id, 'primitive-create', { shape: primitiveShape, sizeMm: Number(primitiveSize) })}>Create and validate primitive</button>
+    </div>
+    {native.errorAction === 'primitive-create' && native.error && <p role="alert">Primitive creation failed: {native.error}</p>}
     {importJob && <div className="scientific-recipe-job" aria-label="Mesh import results"><h4>Mesh import / {importJob.state}</h4><p>{importJob.stage}</p><button disabled={importJob.state !== 'running'} onClick={() => native.send(runtime.id, 'stop', { jobId: importJob.jobId })}>Stop import</button>
-      <ul>{importJob.result?.imports?.map((item, index) => <li key={`${item.name}|${index}`}><strong>{item.name}</strong> / {item.state}{item.triangles !== undefined ? ` / ${item.triangles} triangles` : ''}<p>{item.message}</p>{item.id && <button disabled={importJob.state === 'running'} onClick={() => { setA(item.id!); setB(item.id!); setRerunOf(undefined) }}>Use as A and B</button>}</li>)}</ul>{importJob.error && <p role="alert">{importJob.error}</p>}</div>}
+      <ul>{importJob.result?.imports?.map((item, index) => <li key={`${item.name}|${index}`}><strong>{item.name}</strong> / {item.state}{item.triangles !== undefined ? ` / ${item.triangles} triangles` : ''}<p>{item.message}</p>{item.id && <span className="scientific-inspector-actions"><button disabled={importJob.state === 'running'} onClick={() => { setA(item.id!); setRerunOf(undefined) }}>Use as A</button><button disabled={importJob.state === 'running'} onClick={() => { setB(item.id!); setRerunOf(undefined) }}>Use as B</button></span>}</li>)}</ul>{importJob.error && <p role="alert">{importJob.error}</p>}</div>}
     {rerunOf && <p role="status">Rerun of <code>{rerunOf}</code>. Review or edit the restored inputs and placement, then Run Boolean. The original run is preserved. <button type="button" onClick={() => setRerunOf(undefined)}>Detach from original</button></p>}
     {!ready && <div role="status"><p>{native.math3dReadiness ? 'Preparation is needed before running.' : 'Checking prerequisites...'}</p>{missing?.map(check => <p key={check.id}>{check.label}: {check.detail}</p>)}<button type="button" onClick={onPrepare}>Open preparation</button></div>}
     <form onSubmit={event => { event.preventDefault(); if (canRun) native.send(runtime.id, 'boolean-recipe', { parameters, ...(rerunOf ? { rerunOf } : {}) }) }}>
@@ -62,6 +74,9 @@ function ScientificBooleanPanelContent({ runtime, native, edited, onArtifacts, o
         <label>Operation<select aria-label="Boolean operation" value={operation} onChange={event => setOperation(event.target.value)}><option value="union">Union (A + B)</option><option value="intersection">Intersection (A and B)</option><option value="difference">Difference (A minus B)</option></select></label>
         <label>Output filename<input aria-label="Boolean output filename" value={output} onChange={event => setOutput(event.target.value)} spellCheck={false} /></label>
       </div>
+      <p>Mesh A · SHA-256 <code>{selectedA?.sha256 ?? 'none'}</code> · topology {selectedA?.validation?.state ?? 'not checked'}{selectedA?.primitive ? ` · ${selectedA.primitive.lengthUnit} / ${selectedA.primitive.frame}` : ''}</p>
+      <p>Mesh B · SHA-256 <code>{selectedB?.sha256 ?? 'none'}</code> · topology {selectedB?.validation?.state ?? 'not checked'}{selectedB?.primitive ? ` · ${selectedB.primitive.lengthUnit} / ${selectedB.primitive.frame}` : ''}</p>
+      {!distinct && <p role="alert">Choose two meshes with distinct content hashes before running the Boolean.</p>}
       <details><summary>Mesh B placement: scale {scale || '?'}; offset [{translation.join(', ')}]</summary>
         <div className="scientific-runtime-fields"><label>Uniform scale<input aria-label="Mesh B scale" type="number" min="0.000001" max="1000" step="any" value={scale} onChange={event => setScale(event.target.value)} /></label>
           {['X', 'Y', 'Z'].map((axis, index) => <label key={axis}>Offset {axis}<input aria-label={`Mesh B offset ${axis}`} type="number" min="-1000000" max="1000000" step="any" value={translation[index]} onChange={event => setTranslation(previous => previous.map((value, i) => i === index ? event.target.value : value))} /></label>)}

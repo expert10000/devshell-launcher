@@ -82,7 +82,8 @@ public partial class Form1
     private async Task<(string Id, JsonObject Result, string Output)> ScientificTypedStageAsync(ScientificJob job,
         string folder, string operation, string inputId, string sourceRunId, string sourceCommit, string snapshotSha,
         string inputPath, string artifactRoot, string prefix, string script, string outputName, int timeout,
-        double? meshSize = null, bool measurement = false)
+        double? meshSize = null, bool measurement = false, string? previewStyle = null,
+        string? measurementKind = null)
     {
         job.Cancellation.Token.ThrowIfCancellationRequested();
         job.Stage = folder;
@@ -97,6 +98,8 @@ public partial class Form1
             ["lengthUnit"] = "mm", ["frame"] = "world", ["inputArtifact"] = new JsonObject {
                 ["path"] = inputPath, ["sha256"] = inputHash, ["bytes"] = new FileInfo(inputPath).Length } };
         if (meshSize is { } size) request["meshSize"] = size;
+        if (previewStyle != null) request["previewStyle"] = previewStyle;
+        if (measurementKind != null) request["measurementKind"] = measurementKind;
         var requestPath = Path.Combine(directory, "request.json");
         File.WriteAllText(requestPath, request.ToJsonString(), new UTF8Encoding(false));
         await ScientificProcessAsync(job, prefix, Path.Combine(prefix, "python.exe"),

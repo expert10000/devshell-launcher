@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ScientificRunResult } from './scientificRuntimeProfiles'
 import type { useScientificRuntime } from './useScientificRuntime'
-import { ScientificMeshInspection } from './ScientificMeshViewer'
-import catalog from '../../../../schemas/scientific-typed-stage-actions.v1.json'
+import { MeshCanvas, ScientificMeshInspection } from './ScientificMeshViewer'
+import { initialCamera } from './scientificCamera'
+import catalog from '../../../../schemas/scientific-typed-stage-actions.v2.json'
 
 type Native = ReturnType<typeof useScientificRuntime>
 type Stage = (typeof catalog.stages)[number]
@@ -14,8 +15,8 @@ const metric = (value?: number) => typeof value === 'number' && Number.isFinite(
 function stageFacts(result: ScientificRunResult, id: StageId) {
   const saved = result.typedStage
   if (!saved) return ''
-  if (id === 'gmsh') return `3D volume: ${saved.gmsh?.tetrahedra?.toLocaleString() ?? 'unknown'} tetrahedra · ${metric(saved.gmsh?.tetrahedralVolume)} mm³. 2D extracted boundary: ${saved.boundary?.triangles?.toLocaleString() ?? 'unknown'} triangles. Groups: BooleanVolume (${saved.gmsh?.physicalGroups.BooleanVolume?.dimension ?? '?'}D), InputBoundary (${saved.gmsh?.physicalGroups.InputBoundary?.dimension ?? '?'}D).`
-  if (id === 'vtk') return `${saved.vtk?.triangles?.toLocaleString() ?? 'unknown'} triangles · area ${metric(saved.vtk?.surfaceArea)} mm² · enclosed volume ${metric(saved.vtk?.enclosedVolume)} mm³`
+  if (id === 'gmsh') return `Target ${saved.meshSizeMm ?? 0.5} mm · 3D volume: ${saved.gmsh?.tetrahedra?.toLocaleString() ?? 'unknown'} tetrahedra · ${metric(saved.gmsh?.tetrahedralVolume)} mm³. 2D extracted boundary: ${saved.boundary?.triangles?.toLocaleString() ?? 'unknown'} triangles. Groups: BooleanVolume (${saved.gmsh?.physicalGroups.BooleanVolume?.dimension ?? '?'}D), InputBoundary (${saved.gmsh?.physicalGroups.InputBoundary?.dimension ?? '?'}D).`
+  if (id === 'vtk') return `${saved.vtk?.triangles?.toLocaleString() ?? 'unknown'} triangles · area ${metric(saved.vtk?.surfaceArea)} mm² · enclosed volume ${metric(saved.vtk?.enclosedVolume)} mm³ · ${saved.previewStyle ?? 'solid'} preview`
   if (id === 'scipy') return `${metric(saved.scipy?.measurement.value)} ${saved.scipy?.measurement.unit ?? 'mm²'} · ${saved.scipy?.measurement.frame ?? 'world'} frame · VTK area ${metric(saved.vtk?.surfaceArea)} mm² · difference ${metric(saved.scipy && saved.vtk ? Math.abs(saved.scipy.measurement.value - saved.vtk.surfaceArea) : undefined)} within tolerance ${metric(saved.scipy?.measurement.tolerance)}`
   return result.typedJourney ? `Document ${result.typedJourney.product.documentId} · M3DM SHA-256 ${result.typedJourney.product.m3dmSha256} · consumer ${result.typedJourney.product.consumerCommit} · cold reopen ${result.typedJourney.coldReopen.verdict}, generation ${result.typedJourney.coldReopen.generation} · ${result.typedJourney.verification.verdict}` : 'Awaiting verified MATH3D save and reopen'
 }
@@ -25,6 +26,9 @@ export function ScientificTypedStageWorkspace({ native, edited, onHistory }: { n
   const [parentId, setParentId] = useState('')
   const [attemptedStage, setAttemptedStage] = useState<StageId | ''>('')
   const [selectedPreview, setSelectedPreview] = useState<{ runId: string; path: string } | null>(null)
+  const [meshSizeMm, setMeshSizeMm] = useState(0.5)
+  const [previewStyle, setPreviewStyle] = useState('solid')
+  const [comparisonCamera, setComparisonCamera] = useState(initialCamera)
   const requested = useRef(new Set<string>())
   const refreshed = useRef('')
   const stage = stages.find(item => item.id === stageId) ?? stages[0]
@@ -68,11 +72,17 @@ export function ScientificTypedStageWorkspace({ native, edited, onHistory }: { n
   const canRun = !!parent && !!input && !stale && !edited && !native.busy && !native.pending
   const preview = selectedPreview ? native.historyPreviews[`${selectedPreview.runId}|${selectedPreview.path}`] : undefined
   const image = selectedPreview ? native.historyImages[`${selectedPreview.runId}|${selectedPreview.path}`] : undefined
+  const gmshSaved = entries.find(item => native.historyResults[item.jobId]?.typedStage?.stage === 'gmsh' && item.state === 'succeeded')
+  const vtkSaved = entries.find(item => native.historyResults[item.jobId]?.typedStage?.stage === 'vtk' &&
+    native.historyResults[item.jobId]?.typedStage?.parentRunId === gmshSaved?.jobId && item.state === 'succeeded')
+  const volumeExterior = gmshSaved ? native.historyPreviews[`${gmshSaved.jobId}|boundary/boundary.obj`]?.geometry.after : undefined
+  const vtkSurface = vtkSaved ? native.historyPreviews[`${vtkSaved.jobId}|vtk/analysis.vtp`]?.geometry.after : undefined
   const selected = selectedPreview ? native.historyResults[selectedPreview.runId]?.artifacts.find(item => item.path === selectedPreview.path) : undefined
   const start = () => {
     if (!canRun) return
     setAttemptedStage(stageId)
-    native.send('cgal-win-conda', 'typed-stage', { stage: stageId, jobId: selectedId, artifactPath: inputPath })
+    native.send('cgal-win-conda', 'typed-stage', { stage: stageId, jobId: selectedId, artifactPath: inputPath,
+      ...(stageId === 'gmsh' ? { meshSizeMm } : stageId === 'vtk' ? { previewStyle } : stageId === 'scipy' ? { measurementKind: 'surface-area' } : {}) })
   }
   const open = (runId: string, path: string, action: string) => native.send('cgal-win-conda', action, { jobId: runId, artifactPath: path })
 
@@ -87,6 +97,9 @@ export function ScientificTypedStageWorkspace({ native, edited, onHistory }: { n
         {parents.map(item => <option key={item.jobId} value={item.jobId}>{item.recipeId} · {item.jobId.slice(0, 12)} · {item.finishedAtUtc}</option>)}
       </select></label>
     </div>
+    {stageId === 'gmsh' && <label>Target tetrahedral size (mm)<select aria-label="Gmsh target size" value={meshSizeMm} onChange={event => setMeshSizeMm(Number(event.target.value))}>{catalog.stages[0].options!.meshSizeMm!.map(size => <option key={size} value={size}>{size} mm</option>)}</select></label>}
+    {stageId === 'vtk' && <label>Saved preview style<select aria-label="VTK preview style" value={previewStyle} onChange={event => setPreviewStyle(event.target.value)}>{catalog.stages[1].options!.previewStyle!.map(style => <option key={style} value={style}>{style}</option>)}</select></label>}
+    {stageId === 'scipy' && <p>Guarded measurement: surface area (mm²). Other measurements require a new contract and release evidence.</p>}
     <p>{stage.note}</p>
     {input && <p>Input <code>{input.path}</code> · SHA-256 <code>{input.sha256}</code> · {input.bytes?.toLocaleString() ?? 'unknown'} bytes.</p>}
     {stale && <p role="alert">Selected parent source is stale. Rerun its source stage before continuing.</p>}
@@ -113,6 +126,19 @@ export function ScientificTypedStageWorkspace({ native, edited, onHistory }: { n
             </div></li>)}</ul><button onClick={() => onHistory(result.runId)}>Open saved run in History</button></> : <p>{item.note}</p>}
       </section>
     })}</div>
+    {(gmshSaved || vtkSaved) && <section className="scientific-typed-journey-preview" aria-label="Volume exterior and VTK surface comparison">
+      <h5>Volume exterior → VTK analyzed surface</h5>
+      <p>The left view is the boundary extracted from the 3D tetrahedral MSH; it does not display interior cells. Both 3D views share rotation and zoom.</p>
+      <div className="scientific-inspector-actions">
+        {gmshSaved && <button disabled={native.pending} onClick={() => open(gmshSaved.jobId, 'boundary/boundary.obj', 'history-preview')}>Load volume exterior</button>}
+        {vtkSaved && <button disabled={native.pending} onClick={() => open(vtkSaved.jobId, 'vtk/analysis.vtp', 'history-preview')}>Load VTK surface</button>}
+      </div>
+      <div className="scientific-typed-comparison">
+        {volumeExterior && <MeshCanvas mesh={volumeExterior} camera={comparisonCamera} setCamera={setComparisonCamera} bounds={volumeExterior.bounds} after={false} label="GMSH / 3D volume exterior" />}
+        {vtkSurface && <MeshCanvas mesh={vtkSurface} camera={comparisonCamera} setCamera={setComparisonCamera} bounds={vtkSurface.bounds} after label="VTK / analyzed 2D boundary" />}
+      </div>
+      <p>Interior tetrahedra: {native.historyResults[gmshSaved?.jobId ?? '']?.typedStage?.gmsh?.tetrahedra?.toLocaleString() ?? 'unavailable'} · extracted triangles: {native.historyResults[gmshSaved?.jobId ?? '']?.typedStage?.boundary?.triangles?.toLocaleString() ?? 'unavailable'} · VTK area: {metric(native.historyResults[vtkSaved?.jobId ?? '']?.typedStage?.vtk?.surfaceArea)} mm².</p>
+    </section>}
     {selected && <section className="scientific-typed-journey-preview" aria-label="Selected stage artifact preview"><h5>Preview · {selected.path}</h5>
       {preview?.geometry.after && <ScientificMeshInspection key={`${selectedPreview?.runId}|${selected.path}`} geometry={preview.geometry} />}
       {image?.image && <img src={image.image.dataUrl} alt={`Saved stage preview ${selected.path}`} />}

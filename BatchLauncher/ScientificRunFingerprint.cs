@@ -153,6 +153,7 @@ public static class ScientificRunFingerprint
         if (recipeId is "scientific.typed-journey" or "scientific.typed-stage")
             names.AddRange(new[] { "BatchLauncher/Form1.Scientific.TypedJourney.cs",
                 "BatchLauncher/Form1.Scientific.TypedStages.cs", "schemas/scientific-typed-stage-actions.v1.json",
+                "schemas/scientific-typed-stage-actions.v2.json",
                 "tools/scientific-gmsh-boolean-volume.py", "tools/scientific-gmsh-boundary-extract.py",
                 "tools/scientific-vtk-boundary-inspect.py", "tools/scientific-scipy-surface-measure.py",
                 "tools/scientific-workbench-math3d-convert.py", "tools/math3d-vtk-read-product.mjs",
@@ -338,7 +339,8 @@ public static class ScientificRunFingerprint
                 "tools/scientific-cgal-repair-m3dm-roundtrip.py", "tools/math3d-cgal-repair-viewer.mjs" });
         if (recipeId == "matrix.cgal.real-mesh") names.Add("BatchLauncher/Form1.Scientific.RealMesh.cs");
         if (recipeId == "cgal.boolean") names.Add("BatchLauncher/Form1.Scientific.Boolean.cs");
-        if (recipeId == "datasets.import") names.Add("BatchLauncher/Form1.Scientific.MeshImport.cs");
+        if (recipeId == "datasets.import") names.AddRange(new[] { "BatchLauncher/Form1.Scientific.MeshImport.cs",
+            "BatchLauncher/ScientificMeshImports.cs", "BatchLauncher/ScientificPrimitiveMeshes.cs" });
         if (recipeId == "matrix.vtk.rejections") names.Add("BatchLauncher/Form1.Scientific.VtkRejections.cs");
         if (recipeId == "integration.math3d.native-boolean")
             names.AddRange(new[] { "BatchLauncher/Form1.Scientific.Math3DIntegration.cs", "tools/compare-math3d-native-worker.mjs", "tools/math3d-native-protocol.mjs" });

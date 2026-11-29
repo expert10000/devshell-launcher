@@ -26,11 +26,11 @@ public partial class Form1
 
     private static JsonElement ScientificTypedStageDefinition(string sourceRoot, string stage)
     {
-        var path = Path.Combine(sourceRoot, "schemas", "scientific-typed-stage-actions.v1.json");
+        var path = Path.Combine(sourceRoot, "schemas", "scientific-typed-stage-actions.v2.json");
         if (!File.Exists(path) || new FileInfo(path).Length > 65536)
             throw new InvalidOperationException("Typed stage catalog is missing or too large.");
         using var document = JsonDocument.Parse(File.ReadAllText(path));
-        if (document.RootElement.GetProperty("schemaVersion").GetInt32() != 1
+        if (document.RootElement.GetProperty("schemaVersion").GetInt32() != 2
             || document.RootElement.GetProperty("kind").GetString() != "scientific.typed-stage-actions")
             throw new InvalidDataException("Unsupported typed stage catalog.");
         var entry = document.RootElement.GetProperty("stages").EnumerateArray()
@@ -117,6 +117,20 @@ public partial class Form1
         var parentId = request.GetProperty("jobId").GetString() ?? "";
         var selectedArtifact = request.GetProperty("artifactPath").GetString() ?? "";
         var definition = ScientificTypedStageDefinition(ScientificSourceRoot, stage);
+        var allowed = definition.GetProperty("options");
+        var meshSize = stage == "gmsh" && request.TryGetProperty("meshSizeMm", out var requestedSize)
+            ? requestedSize.GetDouble() : 0.5;
+        var previewStyle = stage == "vtk" && request.TryGetProperty("previewStyle", out var requestedStyle)
+            ? requestedStyle.GetString() ?? "" : "solid";
+        var measurementKind = stage == "scipy" && request.TryGetProperty("measurementKind", out var requestedKind)
+            ? requestedKind.GetString() ?? "" : "surface-area";
+        if (request.TryGetProperty("meshSizeMm", out _) && stage != "gmsh"
+            || request.TryGetProperty("previewStyle", out _) && stage != "vtk"
+            || request.TryGetProperty("measurementKind", out _) && stage != "scipy"
+            || stage == "gmsh" && (!double.IsFinite(meshSize) || !allowed.GetProperty("meshSizeMm").EnumerateArray().Any(item => item.GetDouble() == meshSize))
+            || stage == "vtk" && !allowed.GetProperty("previewStyle").EnumerateArray().Any(item => item.GetString() == previewStyle)
+            || stage == "scipy" && !allowed.GetProperty("measurementKind").EnumerateArray().Any(item => item.GetString() == measurementKind))
+            throw new InvalidOperationException("Typed stage choice is outside the versioned catalog.");
         var parent = ScientificTypedStageParent(profileId, stage, parentId, selectedArtifact, definition);
         var gmshPrefix = ScientificPrefix("gmsh-win-conda");
         var vtkPrefix = stage is "vtk" or "math3d" ? ScientificPrefix("vtk-win-conda") : "";
@@ -160,18 +174,20 @@ public partial class Form1
             var parameters = JsonSerializer.SerializeToElement(new { stage, parentRunId = parentId,
                 sourceBooleanRunId = parent.BooleanRunId, sourceCommit = parent.SourceCommit,
                 sourceSnapshotSha256 = parent.SourceSnapshotSha256, consumerCommit,
-                lengthUnit = "mm", frame = "world", meshSize = 0.5 });
+                lengthUnit = "mm", frame = "world", meshSize, previewStyle, measurementKind, stageCatalogVersion = 2 });
             ScientificWriteRequest(job, parameters, additionalInputs: new JsonArray(input), additionalOutputs: outputs, timeoutSeconds: 600);
             _scientificJobs[profileId + ":" + runtimeId] = job;
             ScientificSend(new { type = "scientific.runtime.job", job = ScientificJobSnapshot(job) });
-            _ = ScientificTypedStageRunAsync(job, parent, gmshPrefix, vtkPrefix, node, checkout, consumerCommit);
+            _ = ScientificTypedStageRunAsync(job, parent, gmshPrefix, vtkPrefix, node, checkout, consumerCommit,
+                meshSize, previewStyle, measurementKind);
             return ScientificJobSnapshot(job);
         }
         catch { _scientificGate.Release(); throw; }
     }
 
     private async Task ScientificTypedStageRunAsync(ScientificJob job, TypedStageParent parent,
-        string gmshPrefix, string vtkPrefix, string node, string checkout, string consumerCommit)
+        string gmshPrefix, string vtkPrefix, string node, string checkout, string consumerCommit,
+        double meshSize, string previewStyle, string measurementKind)
     {
         await Task.Yield();
         var timer = Stopwatch.StartNew();
@@ -186,11 +202,12 @@ public partial class Form1
             };
             evidence["stage"] = stage;
             evidence["parentRunId"] = parent.ParentRunId;
+            evidence["stageCatalogVersion"] = 2;
             if (stage == "gmsh")
             {
                 var gmsh = await ScientificTypedStageAsync(job, "gmsh", "gmsh.mesh", "boolean-surface", parent.BooleanRunId,
                     parent.SourceCommit, parent.SourceSnapshotSha256, parent.InputPath, parent.ParentDirectory,
-                    gmshPrefix, "scientific-gmsh-boolean-volume.py", "volume.msh", 180, 0.5);
+                    gmshPrefix, "scientific-gmsh-boolean-volume.py", "volume.msh", 180, meshSize);
                 var boundary = await ScientificTypedStageAsync(job, "boundary", "gmsh.extract-boundary", "gmsh-mesh", gmsh.Id,
                     parent.SourceCommit, parent.SourceSnapshotSha256, gmsh.Output, job.Directory,
                     gmshPrefix, "scientific-gmsh-boundary-extract.py", "boundary.obj", 120);
@@ -203,6 +220,7 @@ public partial class Form1
                     || boundary.Result["triangles"]?.GetValue<int>() <= 0)
                     throw new InvalidDataException("Gmsh volume and extracted boundary dimensions or physical groups differ.");
                 evidence["gmsh"] = gmsh.Result.DeepClone();
+                evidence["meshSizeMm"] = meshSize;
                 evidence["boundary"] = boundary.Result.DeepClone();
             }
             else if (stage == "vtk")
@@ -210,7 +228,8 @@ public partial class Form1
                 var boundaryId = evidence["boundary"]?["runId"]?.GetValue<string>() ?? throw new InvalidDataException("Boundary run is missing.");
                 var vtk = await ScientificTypedStageAsync(job, "vtk", "mesh.inspect", "gmsh-boundary", boundaryId,
                     parent.SourceCommit, parent.SourceSnapshotSha256, Path.Combine(job.Directory, "boundary", "boundary.obj"),
-                    job.Directory, vtkPrefix, "scientific-vtk-boundary-inspect.py", "analysis.vtp", 120);
+                    job.Directory, vtkPrefix, "scientific-vtk-boundary-inspect.py", "analysis.vtp", 120,
+                    previewStyle: previewStyle);
                 if (vtk.Result["preview"]?["sha256"]?.GetValue<string>() != ScientificArtifactFiles.Hash(Path.Combine(job.Directory, "vtk", "preview.png")))
                     throw new InvalidDataException("VTK preview hash changed.");
                 var vtkArea = vtk.Result["surfaceArea"]?.GetValue<double>() ?? 0;
@@ -221,13 +240,15 @@ public partial class Form1
                     || Math.Abs(vtkVolume - gmshVolume) > gmshVolume * 0.02)
                     throw new InvalidDataException("VTK surface facts disagree with the Gmsh volume boundary.");
                 evidence["vtk"] = vtk.Result.DeepClone();
+                evidence["previewStyle"] = previewStyle;
             }
             else if (stage == "scipy")
             {
                 var vtkId = evidence["vtk"]?["runId"]?.GetValue<string>() ?? throw new InvalidDataException("VTK run is missing.");
                 var scipy = await ScientificTypedStageAsync(job, "scipy", "scipy.measure", "vtk-analysis", vtkId,
                     parent.SourceCommit, parent.SourceSnapshotSha256, Path.Combine(job.Directory, "vtk", "analysis.vtp"),
-                    job.Directory, gmshPrefix, "scientific-scipy-surface-measure.py", "measurement.json", 120, measurement: true);
+                    job.Directory, gmshPrefix, "scientific-scipy-surface-measure.py", "measurement.json", 120,
+                    measurement: true, measurementKind: measurementKind);
                 var measurement = scipy.Result["measurement"];
                 var measured = measurement?["value"]?.GetValue<double>() ?? double.NaN;
                 var independent = measurement?["independentValue"]?.GetValue<double>() ?? double.NaN;
@@ -240,6 +261,7 @@ public partial class Form1
                     || Math.Abs(measured - vtkArea) > tolerance)
                     throw new InvalidDataException("SciPy measurement disagrees with the selected VTK surface or its unit and frame.");
                 evidence["scipy"] = scipy.Result.DeepClone();
+                evidence["measurementKind"] = measurementKind;
             }
             else
             {

@@ -150,4 +150,16 @@ internal static class ScientificMeshImports
         entry["validation"] = validation.DeepClone();
         Save(dataRoot, manifest);
     }
+
+    internal static JsonObject MarkPrimitive(string dataRoot, string id, string hash, ScientificPrimitiveMeshes.Spec spec)
+    {
+        var manifest = ReadManifest(dataRoot);
+        var entry = manifest["entries"]!.AsArray().OfType<JsonObject>().FirstOrDefault(item => item["id"]?.GetValue<string>() == id);
+        if (entry == null || entry["sha256"]?.GetValue<string>() != hash)
+            throw new InvalidOperationException("Primitive copy identity changed before registration.");
+        entry["category"] = "Primitive";
+        entry["primitive"] = ScientificPrimitiveMeshes.Provenance(spec);
+        Save(dataRoot, manifest);
+        return (JsonObject)entry.DeepClone();
+    }
 }

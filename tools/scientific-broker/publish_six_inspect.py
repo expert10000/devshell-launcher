@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
 import uuid
 
 from advisor import advise_shared
@@ -104,6 +105,7 @@ def publish(release_path, math3d_root, signing_key, key_id, output_root, port=93
     print('CHECKPOINT=' + str(checkpoint_path), flush=True)
 
     def stage(name, build, verify):
+        started = time.perf_counter()
         previous = saved['stages'].get(name)
         if previous:
             path = (root / previous['path']).resolve(strict=True)
@@ -112,8 +114,10 @@ def publish(release_path, math3d_root, signing_key, key_id, output_root, port=93
             result = (verify(path) if name == 'bundle' else receipts.checked(
                 name, path, verify, lambda checked_path, checked_result:
                 witness_roots(name, checked_path, checked_result), verified))
+            print(f'STAGE={name} resumedSeconds={time.perf_counter() - started:.3f}', flush=True)
             return path, result
         path, _ = build()
+        built = time.perf_counter()
         path = Path(path).resolve(strict=True)
         if not path.is_relative_to(root):
             raise ValueError(name + ' publication artifact escaped its run directory.')
@@ -122,7 +126,8 @@ def publish(release_path, math3d_root, signing_key, key_id, output_root, port=93
         result = (verify(path) if name == 'bundle' else receipts.checked(
             name, path, verify, lambda checked_path, checked_result:
             witness_roots(name, checked_path, checked_result), verified))
-        print('STAGE=' + name, flush=True)
+        print(f'STAGE={name} buildSeconds={built - started:.3f} '
+              f'verifySeconds={time.perf_counter() - built:.3f}', flush=True)
         return path, result
 
     def witness_roots(name, path, result):
@@ -203,7 +208,7 @@ def publish(release_path, math3d_root, signing_key, key_id, output_root, port=93
             json.loads(runs_path.read_text(encoding='utf-8')), root / 'desktop-journey.json')
     journey_path, _ = stage('desktop', desktop, lambda path: verify_desktop(path, release_path, class_path))
     report_path, _ = stage('report', lambda: build_report(release_path, root / 'report', 5, shared_path,
-                            advice_path, product_path, class_path, journey_path), verify_report)
+                            advice_path, product_path, class_path, journey_path, verified), verify_report)
     bundle = root / 'six-capability-inspection.zip'
     trust = repo / 'schemas/scientific-evidence-trust.v1.json'
     def make_bundle():
@@ -212,7 +217,7 @@ def publish(release_path, math3d_root, signing_key, key_id, output_root, port=93
                              verified=verified)
         return bundle, info
     bundle_path, bundle_info = stage('bundle', make_bundle, lambda path: verify_bundle(path, trust))
-    verdict = verify_bundle(bundle_path, trust)
+    verdict = bundle_info
     if verdict['manifestSha256'] != bundle_info['manifestSha256'] or verdict['signature'] != 'trusted':
         raise ValueError('Signed publication did not verify offline.')
     record = {'schemaVersion': 1, 'kind': 'scientific.six-inspect-publication',

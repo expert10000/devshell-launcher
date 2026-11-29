@@ -48,7 +48,7 @@ function WorkbenchResultSummary({ result }: { result: NonNullable<ReturnType<typ
   </section>
 }
 
-type Props = { runtime: RuntimeProfile; native: ReturnType<typeof useScientificRuntime>; edited: boolean; onHistory: (jobId?: string) => void; onBoolean: () => void }
+type Props = { runtime: RuntimeProfile; native: ReturnType<typeof useScientificRuntime>; edited: boolean; onHistory: (jobId?: string) => void; onBoolean: (a: string, b: string) => void }
 export function ScientificMeshWorkbench(props: Props) {
   return <ScientificMeshWorkbenchContent key={props.runtime.id} {...props} />
 }
@@ -58,6 +58,9 @@ function ScientificMeshWorkbenchContent({ runtime, native, edited, onHistory, on
   const [operationId, setOperationId] = useState(catalog[0]?.id ?? '')
   const operation = catalog.find(item => item.id === operationId) ?? catalog[0]
   const [inputId, setInputId] = useState('')
+  const [booleanBId, setBooleanBId] = useState('')
+  const [primitiveShape, setPrimitiveShape] = useState('cube')
+  const [primitiveSize, setPrimitiveSize] = useState('2')
   const [values, setValues] = useState<Record<string, string | boolean>>(() => Object.fromEntries((operation?.fields ?? []).map(field => [field.id, field.kind === 'boolean' ? field.value === true : String(field.value)])))
   const [outputName, setOutputName] = useState(() => `mesh-result.${operation?.output ?? 'obj'}`)
   const [inputCamera, setInputCamera] = useState(initialCamera)
@@ -147,12 +150,18 @@ function ScientificMeshWorkbenchContent({ runtime, native, edited, onHistory, on
       <section aria-label="Mesh input"><h4>1 · Object</h4>
         <div className="scientific-inspector-actions"><button disabled={native.pending} onClick={() => native.send(runtime.id, 'datasets')}>Load registered objects</button>
           <button disabled={native.pending || native.busy} onClick={() => native.send(runtime.id, 'import-meshes')}>Import mesh files…</button></div>
+        {runtime.kind === 'cgal' && <div className="scientific-primitive-controls" aria-label="Create workbench primitive">
+          <label>Primitive<select aria-label="Workbench primitive shape" value={primitiveShape} onChange={event => setPrimitiveShape(event.target.value)}><option value="cube">Cube</option><option value="tetrahedron">Tetrahedron</option></select></label>
+          <label>Size (mm)<input aria-label="Workbench primitive size" type="number" min="0.25" max="8" step="any" value={primitiveSize} onChange={event => setPrimitiveSize(event.target.value)} /></label>
+          <button disabled={native.pending || native.busy || !primitiveSize.trim() || !Number.isFinite(Number(primitiveSize)) || Number(primitiveSize) < 0.25 || Number(primitiveSize) > 8} onClick={() => native.send(runtime.id, 'primitive-create', { shape: primitiveShape, sizeMm: Number(primitiveSize) })}>Create and validate</button>
+        </div>}
+        {native.errorAction === 'primitive-create' && native.error && <p role="alert">Primitive creation failed: {native.error}</p>}
         {importJob && <div role="status"><strong>Last import: {importJob.state}</strong>{importJob.result?.imports?.map(item =>
           <p key={item.name}>{item.name}: {item.state}{item.message ? ` · ${item.message}` : ''}</p>)}</div>}
         <p className="scientific-runtime-note">Import copies up to 16 {runtime.kind === 'vtk' ? 'OBJ, STL, PLY, or VTP' : 'OBJ, STL, PLY, or OFF'} files (32 MiB each). VTP registration accepts local XML/base64 PolyData only, with no DTD or external references. CGAL validates its copies. VTK geometry is checked when an operation runs. Originals stay untouched.</p>
         <label>Selected object<select aria-label="Workbench object" value={inputId} onChange={event => { setInputId(event.target.value); setInputCamera(initialCamera) }}><option value="">Choose a registered mesh…</option>{datasets.map(item => <option key={item.id} value={item.id}>{item.category} / {item.name}{item.expectedProblem ? ' / expected problem' : ''}</option>)}</select></label>
         {native.datasets && <small>{datasets.filter(item => eligible(item, operation)).length} compatible objects / {datasets.length} registered</small>}
-        {selected && <p><strong>{selected.name}</strong> · {selected.bytes.toLocaleString()} bytes · <code>SHA-256 {selected.sha256}</code>{selected.validation?.state ? ` · ${selected.validation.state}` : ''}</p>}
+        {selected && <p><strong>{selected.name}</strong> · {selected.bytes.toLocaleString()} bytes · <code>SHA-256 {selected.sha256}</code>{selected.validation?.state ? ` · ${selected.validation.state}` : ''}{selected.primitive ? ` · primitive v${selected.primitive.schemaVersion} / ${selected.primitive.lengthUnit} / ${selected.primitive.frame}` : ''}</p>}
         {selected && !formatAccepted && <p role="alert">{selected.name} cannot be used for {operation.label}. This operation accepts {operation.inputNote}.</p>}
         {selected && <div className="scientific-workbench-input-preview">
           <button disabled={native.pending || !/\.(obj|stl|ply|vtp)$/i.test(selected.path)} onClick={() => native.send(runtime.id, 'dataset-preview', { inputId: selected.id })}>Load input 3D preview</button>
@@ -189,7 +198,8 @@ function ScientificMeshWorkbenchContent({ runtime, native, edited, onHistory, on
       <p>Continue the complete verified path from Boolean, or run Gmsh, VTK, SciPy and MATH3D as separate saved stages. Opening this section does not run a job.</p>
       {runtime.kind === 'cgal' && <ScientificTypedStageWorkspace native={native} edited={edited} onHistory={onHistory} />}
       <div className="scientific-inspector-actions">
-        <button onClick={onBoolean}>Open CGAL Boolean</button>
+        {runtime.kind === 'cgal' && <label>Boolean mesh B<select aria-label="Workbench Boolean mesh B" value={booleanBId} onChange={event => setBooleanBId(event.target.value)}><option value="">Choose a second object…</option>{datasets.filter(item => /\.(obj|stl|ply|off)$/i.test(item.path)).map(item => <option key={item.id} value={item.id}>{item.category} / {item.name}</option>)}</select></label>}
+        <button onClick={() => onBoolean(inputId, booleanBId)}>Open CGAL Boolean</button>
         <button disabled={native.pending} onClick={() => { journeyRequested.current = ''; native.send('', 'history') }}>Refresh saved journey</button>
         {journeyEntry && <button onClick={() => onHistory(journeyEntry.jobId)}>Open full History</button>}
       </div>

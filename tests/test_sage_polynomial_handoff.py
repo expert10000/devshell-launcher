@@ -1,6 +1,5 @@
 """Pinned polynomial handoff and cold verifier checks without a Sage installation."""
 
-import hashlib
 import importlib.util
 import json
 from pathlib import Path

@@ -97,6 +97,7 @@ export interface ScientificRunResult {
   sourceSnapshotReference?: string
   gitSourceDrift?: { state: 'current' | 'stale'; reasons: string[] }
   environmentDrift?: { state: 'current' | 'stale' | 'unknown'; comparedComponents: number; unavailableComponents: number; reasons: string[] }
+  notebookEvidence?: { state: 'current' | 'stale' | 'unknown'; detail: string }
   state: 'succeeded' | 'failed' | 'cancelled' | 'timed-out'
   exitCode: number | null
   durationMs: number

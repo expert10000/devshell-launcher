@@ -22,6 +22,7 @@ try {
   await page.locator('.scientific-runtime-item').filter({ hasText: 'SageMath' }).click()
   await page.getByRole('navigation', { name: 'Scientific runtime sections' }).getByRole('button', { name: 'Tests' }).click()
   const panel = page.getByRole('region', { name: 'SageMath WSL checks' })
+  await panel.getByLabel('Sage typed parameters').fill('{"left":{"numerator":"1","denominator":"3"},"right":{"numerator":"1","denominator":"6"}}')
   await panel.getByRole('button', { name: 'Run exact calculation' }).click()
   await panel.getByText(/sage\.exact\.v1: succeeded/).waitFor({ timeout: 180000 })
   await panel.getByRole('region', { name: 'Sage typed result' }).getByText('1', { exact: false }).first().waitFor()
@@ -51,9 +52,33 @@ try {
     [join(root, 'tools', 'sage_jupyter_handoff.py'), 'verify', '--output-root', join(handoff.outputDirectory, 'handoff')],
     { encoding: 'utf8', timeout: 30000 }))
   assert.equal(verified.verdict, 'verified-typed-handoff')
+  await page.getByRole('navigation', { name: 'Scientific runtime sections' }).getByRole('button', { name: 'History' }).click()
+  await page.evaluate(() => {
+    window.__sageHistoryReceived = false
+    window.__sageHistoryListener = event => {
+      const message = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
+      if (message.type === 'scientific.runtime.result' && message.action === 'history') window.__sageHistoryReceived = true
+    }
+    window.chrome.webview.addEventListener('message', window.__sageHistoryListener)
+  })
+  await page.getByRole('button', { name: /^(Load|Refresh) history$/ }).click()
+  await page.waitForFunction(() => window.__sageHistoryReceived)
+  await page.evaluate(() => window.chrome.webview.removeEventListener('message', window.__sageHistoryListener))
+  const row = page.locator('.scientific-history-scroll tbody tr').filter({ hasText: 'sage.notebook-handoff' }).first()
+  await row.getByRole('button', { name: 'Result' }).click()
+  await page.getByRole('status').filter({ hasText: 'Saved Sage → Jupyter notebook evidence:' }).getByText('current', { exact: true }).waitFor({ timeout: 120000 })
+  await page.getByRole('navigation', { name: 'Scientific runtime sections' }).getByRole('button', { name: 'Tests' }).click()
   const result = JSON.parse(readFileSync(join(exact.outputDirectory, 'exact', 'results.json'), 'utf8'))
   assert.equal(result.operation, 'rational.add')
   assert.equal(result.result.sum.numerator, '1')
+  await panel.getByLabel('Jupyter Python path').fill(process.env.DEVSHELL_JUPYTER_PYTHON)
+  await panel.getByLabel('Sage result path').fill(join(exact.outputDirectory, 'exact', 'results.json'))
+  await panel.getByRole('button', { name: 'Run Sage → Jupyter handoff' }).click()
+  await panel.getByRole('button', { name: 'Stop', exact: true }).click()
+  await panel.getByText(/sage\.notebook-handoff: cancelled/).waitFor({ timeout: 30000 })
+  const cancelled = (await status()).find(item => item.recipeId === 'sage.notebook-handoff')
+  assert.equal(cancelled.state, 'cancelled')
+  assert.equal(cancelled.result.artifacts.length, 0, 'Cancelled notebook must not promote artifacts')
   await panel.getByLabel('Sage typed parameters').fill('{"left":{"numerator":"1","denominator":"0"},"right":{"numerator":"1","denominator":"6"}}')
   await panel.getByRole('button', { name: 'Run exact calculation' }).click()
   await panel.getByText(/sage\.exact\.v1: failed/).waitFor({ timeout: 180000 })

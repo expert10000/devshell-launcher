@@ -48,6 +48,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet build tools/scientific-broker/ScientificBroker.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check notebook restart recovery contract
+        shell: pwsh
+        run: |
+          dotnet run --project tests/ScientificNotebookRecoveryChecks/ScientificNotebookRecoveryChecks.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build typed journey desktop result flow
         shell: pwsh
         working-directory: DevShell/ui/dev-ui-react
@@ -58,4 +63,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check live acceptance script syntax
         shell: pwsh
-        run: node --check tests/scientific-typed-journey-managed-ui-checks.mjs
+        run: |
+          node --check tests/scientific-typed-journey-managed-ui-checks.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check tests/sage-jupyter-restart-ui-checks.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

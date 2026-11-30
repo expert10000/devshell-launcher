@@ -12,6 +12,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -240,6 +241,53 @@ def verify_bundle(archive):
     return {"archive_sha256": digest(archive.read_bytes()), "cell_outputs_sha256": record["cell_outputs_sha256"]}
 
 
+def saved_runs(output_root, limit=20):
+    if not 1 <= limit <= 100:
+        raise ValueError("Saved run limit must be from 1 to 100")
+    if not output_root.is_dir():
+        return []
+    candidates = [entry for entry in output_root.iterdir()
+                  if entry.is_dir() and not entry.is_symlink()
+                  and not (hasattr(entry, "is_junction") and entry.is_junction())
+                  and re.fullmatch(r"run-[0-9a-f]{32}", entry.name)]
+    candidates.sort(key=lambda entry: entry.stat().st_mtime_ns, reverse=True)
+    return candidates[:limit]
+
+
+def inspect_run(directory):
+    directory = directory.resolve(strict=True)
+    archive = directory.with_suffix(".zip")
+    report = {"run": str(directory), "archive": str(archive) if archive.is_file() else None}
+    try:
+        if archive.is_symlink():
+            raise ValueError("Notebook archive is a link")
+        record = verify_replay(directory)
+        report["cell_outputs_sha256"] = record["cell_outputs_sha256"]
+        if archive.is_file():
+            checked = verify_bundle(archive)
+            if checked["cell_outputs_sha256"] != record["cell_outputs_sha256"]:
+                raise ValueError("Notebook archive and run outputs differ")
+            with zipfile.ZipFile(archive) as packed:
+                if any(packed.read(name) != (directory / name).read_bytes() for name in BUNDLE_FILES):
+                    raise ValueError("Notebook archive differs from this saved run")
+            report["archive_sha256"] = checked["archive_sha256"]
+        report["state"] = "verified"
+    except (FileNotFoundError, ValueError, KeyError, zipfile.BadZipFile, OSError) as error:
+        report["state"] = "invalid"
+        report["reason"] = str(error)
+    return report
+
+
+def verify_latest(output_root):
+    runs = saved_runs(output_root, 1)
+    if not runs:
+        raise FileNotFoundError(f"No saved Jupyter contract runs under {output_root}")
+    report = inspect_run(runs[0])
+    if report["state"] != "verified":
+        raise ValueError(f"Latest Jupyter contract run is invalid: {report['reason']}")
+    return report
+
+
 def accept(source, workspace, output_dir):
     source = source.resolve(strict=True)
     workspace = workspace.resolve(strict=True)
@@ -302,6 +350,11 @@ def main():
     bundle_parser.add_argument("--archive", type=Path, required=True)
     bundle_verify_parser = subparsers.add_parser("verify-bundle")
     bundle_verify_parser.add_argument("--archive", type=Path, required=True)
+    list_parser = subparsers.add_parser("list-runs")
+    list_parser.add_argument("--output-root", type=Path, required=True)
+    list_parser.add_argument("--limit", type=int, default=20)
+    latest_parser = subparsers.add_parser("verify-latest")
+    latest_parser.add_argument("--output-root", type=Path, required=True)
     accept_parser = subparsers.add_parser("accept")
     accept_parser.add_argument("--source", type=Path, required=True)
     accept_parser.add_argument("--workspace", type=Path, required=True)
@@ -329,6 +382,11 @@ def main():
     elif args.action == "verify-bundle":
         verified = verify_bundle(args.archive)
         print(f"Verified notebook archive {verified['archive_sha256']} and outputs {verified['cell_outputs_sha256']}")
+    elif args.action == "list-runs":
+        print(json.dumps([inspect_run(directory) for directory in saved_runs(args.output_root, args.limit)], indent=2))
+    elif args.action == "verify-latest":
+        checked = verify_latest(args.output_root)
+        print(f"Verified latest notebook run: {checked['run']} / output SHA-256 {checked['cell_outputs_sha256']}")
     else:
         verified = verify(args.manifest, check_current_source=args.check_current_source)
         print(f"Verified {verified['source']} and saved outputs")

@@ -59,3 +59,13 @@ The archive has fixed member names, size limits, and no links or path traversal.
 Its bytes are deterministic for a given run directory. Verification still
 requires the same pinned Jupyter Python and package inventory; the archive is
 portable across checkout paths, not a cross-environment qualification.
+
+Use **Jupyter - Verify Latest Contract Run** in Jupyter Studio to inspect the
+newest saved run and its archive. It fails when the newest run is incomplete or
+invalid, leaving the evidence untouched. To inspect up to 20 recent runs from
+a terminal, including failed verification reasons, run:
+
+```powershell
+& $jupyterPython tools/jupyter_notebook_contract.py list-runs `
+  --output-root C:\jupyter-contract-evidence
+```

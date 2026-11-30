@@ -498,6 +498,15 @@
             }
           ]
         },
+        "Jupyter - Verify Latest Contract Run": {
+          "shell": "pwsh",
+          "cwd": "${workspaceRoot}\\devshell-launcher\\JupyterWorkspace",
+          "steps": [
+            {
+              "run": "& '${vars.jupyterPython}' '..\\tools\\jupyter_notebook_contract.py' verify-latest --output-root (Join-Path $env:LOCALAPPDATA 'DevShellLauncher\\jupyter-contract')"
+            }
+          ]
+        },
         "Jupyter - Open Lab": {
           "shell": "pwsh",
           "steps": [],
@@ -587,6 +596,7 @@
       "quickTasks": [
         "Jupyter - Start Lab",
         "Jupyter - Verify Notebook Contract",
+        "Jupyter - Verify Latest Contract Run",
         "Jupyter - Stop Lab",
         "Jupyter - Restart Lab",
         "Jupyter - Open Lab",

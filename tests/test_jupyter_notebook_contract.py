@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -61,6 +62,7 @@ with tempfile.TemporaryDirectory(prefix="devshell-jupyter-contract-") as tempora
     repeat_archive = root / "repeat.zip"
     assert contract.bundle(replay_dir, archive) == contract.bundle(replay_dir, repeat_archive)
     assert contract.verify_bundle(archive)["cell_outputs_sha256"] == contract.verify_replay(replay_dir)["cell_outputs_sha256"]
+    assert contract.inspect_run(replay_dir)["state"] == "verified"
     altered_archive = root / "altered.zip"
     with zipfile.ZipFile(archive) as original, zipfile.ZipFile(altered_archive, "w") as altered:
         for item in original.infolist():
@@ -73,6 +75,24 @@ with tempfile.TemporaryDirectory(prefix="devshell-jupyter-contract-") as tempora
         invalid.writestr("../outside", b"not allowed")
     expect_rejected(lambda: contract.verify_bundle(root / "extra-entry.zip"), "archive inventory changed")
     print("PASS: deterministic portable archive verifies and rejects changed or extra entries")
+
+    saved_root = root / "saved-runs"
+    saved_root.mkdir()
+    older = saved_root / ("run-" + "0" * 32)
+    latest = saved_root / ("run-" + "1" * 32)
+    for index, directory in enumerate((older, latest)):
+        shutil.copytree(replay_dir, directory)
+        shutil.copyfile(archive, directory.with_suffix(".zip"))
+        os.utime(directory, (1000 + index, 1000 + index))
+    assert contract.verify_latest(saved_root)["run"] == str(latest.resolve())
+    assert len(contract.saved_runs(saved_root)) == 2
+    latest_record = json.loads((latest / "replay.json").read_text(encoding="utf-8"))
+    latest_record["cell_outputs_sha256"] = "0" * 64
+    (latest / "replay.json").write_text(json.dumps(latest_record), encoding="utf-8")
+    assert contract.inspect_run(latest)["state"] == "invalid"
+    expect_rejected(lambda: contract.verify_latest(saved_root), "Latest Jupyter contract run is invalid")
+    assert contract.inspect_run(older)["state"] == "verified"
+    print("PASS: saved-run inspection verifies archives and reports the latest invalid run")
     replay_artifact = replay_dir / "replay/executed.ipynb"
     original_replay_artifact = replay_artifact.read_bytes()
     replay_artifact.write_bytes(original_replay_artifact + b" ")

@@ -76,7 +76,41 @@ try {
   assert.equal(history.find(item => item.jobId === handoff.jobId)?.state, 'succeeded')
   const saved = await bridge('history-result', { jobId: handoff.jobId })
   assert.equal(saved.notebookEvidence.state, 'current')
-  console.log(`PASS: unique Sage matrix solution, saved archive, and History (${handoff.jobId})`)
+
+  // A second live fixture exercises rational entries and a larger matrix.
+  await panel.getByLabel('Sage typed parameters').fill(JSON.stringify({
+    matrix: [
+      [{ numerator: '1', denominator: '2' }, { numerator: '1', denominator: '1' }, { numerator: '0', denominator: '1' }],
+      [{ numerator: '0', denominator: '1' }, { numerator: '2', denominator: '3' }, { numerator: '1', denominator: '1' }],
+      [{ numerator: '0', denominator: '1' }, { numerator: '0', denominator: '1' }, { numerator: '3', denominator: '4' }]
+    ], rhs: [
+      { numerator: '4', denominator: '1' }, { numerator: '6', denominator: '1' }, { numerator: '3', denominator: '1' }
+    ]
+  }))
+  await panel.getByRole('button', { name: 'Run exact calculation' }).click()
+  await panel.getByText(/sage\.exact\.v1: succeeded/).waitFor({ timeout: 180000 })
+  const larger = (await bridge('status')).find(item => item.recipeId === 'sage.exact.v1')
+  assert.deepEqual(larger.result.result.solution.map(item => item.numerator), ['2', '3', '4'])
+  await panel.getByLabel('Sage result path').fill(join(larger.outputDirectory, 'exact', 'results.json'))
+  await panel.getByRole('button', { name: 'Run Sage → Jupyter handoff' }).click()
+  await panel.getByText(/sage\.notebook-handoff: succeeded/).waitFor({ timeout: 180000 })
+  const largerHandoff = (await bridge('status')).find(item => item.recipeId === 'sage.notebook-handoff')
+  const largerOutput = join(largerHandoff.outputDirectory, 'handoff')
+  assert.equal(JSON.parse(execFileSync(python,
+    [join(root, 'tools', 'sage_jupyter_handoff.py'), 'verify', '--output-root', largerOutput],
+    { encoding: 'utf8', timeout: 30000 })).verdict, 'verified-typed-handoff')
+
+  await panel.getByLabel('Sage typed parameters').fill(JSON.stringify({
+    matrix: [[{ numerator: '1', denominator: '1' }, { numerator: '1', denominator: '1' }],
+      [{ numerator: '2', denominator: '1' }, { numerator: '2', denominator: '1' }]],
+    rhs: [{ numerator: '1', denominator: '1' }, { numerator: '2', denominator: '1' }]
+  }))
+  await panel.getByRole('button', { name: 'Run exact calculation' }).click()
+  await panel.getByText(/sage\.exact\.v1: failed/).waitFor({ timeout: 180000 })
+  const rejected = (await bridge('status')).find(item => item.recipeId === 'sage.exact.v1')
+  assert.equal(rejected.result.diagnostics[0].code, 'singular-matrix')
+  assert.deepEqual(rejected.result.artifacts, [])
+  console.log(`PASS: two unique Sage matrix solutions, archive, History, and singular rejection (${handoff.jobId})`)
 } finally {
   await browser.close()
 }

@@ -1,16 +1,19 @@
-param([switch]$SkipBuild, [int]$CdpPort = 9237)
+param([switch]$SkipBuild, [int]$CdpPort = 9237, [string]$JupyterPython,
+      [string]$JupyterRoot, [string]$ProfileId = 'profile-laptop')
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $app = Join-Path $repo 'BatchLauncher\bin\Release\net8.0-windows\BatchLauncher.exe'
-$profile = Get-Content -LiteralPath (Join-Path $repo 'BatchLauncher\profiles\profile-laptop.json') -Raw | ConvertFrom-Json
+$profile = Get-Content -LiteralPath (Join-Path $repo "BatchLauncher\profiles\$ProfileId.json") -Raw | ConvertFrom-Json
 $workspaceRoot = $profile.globals.workspaceRoot
-$python = Join-Path $workspaceRoot '.venvs\devshell-jupyter\Scripts\python.exe'
-$jupyterRoot = Join-Path $workspaceRoot 'devshell-launcher\JupyterWorkspace'
+$python = if ($JupyterPython) { $JupyterPython } elseif ($env:DEVSHELL_JUPYTER_PYTHON) {
+    $env:DEVSHELL_JUPYTER_PYTHON
+} else { Join-Path $workspaceRoot '.venvs\devshell-jupyter\Scripts\python.exe' }
+$jupyterRoot = if ($JupyterRoot) { $JupyterRoot } else { Join-Path $repo 'JupyterWorkspace' }
 $controller = Join-Path $repo 'BatchLauncher\service_control.py'
 $local = Join-Path $env:LOCALAPPDATA 'DevShellLauncher'
 $sha = [System.Security.Cryptography.SHA256]::Create()
-$hash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes('profile-laptop'))).Replace('-', '')
+$hash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($ProfileId))).Replace('-', '')
 $sha.Dispose()
 $paths = @(
     (Join-Path $local 'workspace-profile.json'),
@@ -26,6 +29,7 @@ $previousArgs = [Environment]::GetEnvironmentVariable('WEBVIEW2_ADDITIONAL_BROWS
 $previousCdp = [Environment]::GetEnvironmentVariable('DEVSHELL_CDP_URL', 'Process')
 $previousPython = [Environment]::GetEnvironmentVariable('DEVSHELL_JUPYTER_PYTHON', 'Process')
 $previousRoot = [Environment]::GetEnvironmentVariable('DEVSHELL_JUPYTER_ROOT', 'Process')
+$previousProfile = [Environment]::GetEnvironmentVariable('DEVSHELL_JUPYTER_PROFILE', 'Process')
 $ownedApp = $null
 $initialState = $null
 
@@ -76,6 +80,7 @@ try {
     [Environment]::SetEnvironmentVariable('DEVSHELL_CDP_URL', "http://127.0.0.1:$CdpPort", 'Process')
     [Environment]::SetEnvironmentVariable('DEVSHELL_JUPYTER_PYTHON', $python, 'Process')
     [Environment]::SetEnvironmentVariable('DEVSHELL_JUPYTER_ROOT', $jupyterRoot, 'Process')
+    [Environment]::SetEnvironmentVariable('DEVSHELL_JUPYTER_PROFILE', $ProfileId, 'Process')
     Start-CheckApp
     & node (Join-Path $repo 'tests\jupyter-auth-reopen-ui-checks.mjs') prepare
     if ($LASTEXITCODE -ne 0) { throw 'Jupyter prepare phase failed.' }
@@ -95,6 +100,7 @@ finally {
     [Environment]::SetEnvironmentVariable('DEVSHELL_CDP_URL', $previousCdp, 'Process')
     [Environment]::SetEnvironmentVariable('DEVSHELL_JUPYTER_PYTHON', $previousPython, 'Process')
     [Environment]::SetEnvironmentVariable('DEVSHELL_JUPYTER_ROOT', $previousRoot, 'Process')
+    [Environment]::SetEnvironmentVariable('DEVSHELL_JUPYTER_PROFILE', $previousProfile, 'Process')
     foreach ($path in $paths) {
         if ($null -ne $saved[$path]) {
             $parent = Split-Path -Parent $path

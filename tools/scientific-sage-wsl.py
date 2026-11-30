@@ -46,18 +46,23 @@ def discover(distro):
     sage = result.stdout.strip()
     python = posixpath.join(posixpath.dirname(sage), 'python')
     check = wsl(distro, '/bin/sh', '-c', 'test -x "$1"', 'sage-adapter', python)
+    if not check.returncode:
+        return sage, [python]
+    # Distribution packages commonly expose Sage's Python through `sage -python`.
+    check = wsl(distro, sage, '-python', '-c', 'import sage.all')
     if check.returncode:
-        raise RuntimeError('The Sage environment has no sibling Python interpreter: ' + python)
-    return sage, python
+        raise RuntimeError('Sage has neither a working sibling Python nor sage -python: ' + sage)
+    return sage, [sage, '-python']
 
 
 def handshake(distro):
-    sage, python = discover(distro)
-    result = wsl(distro, python, '-c', 'from sage.version import version; print(version)', timeout=90)
+    sage, python_command = discover(distro)
+    result = wsl(distro, *python_command, '-c', 'from sage.version import version; print(version)', timeout=90)
     if result.returncode:
         raise RuntimeError('Sage Python import failed: ' + result.stderr[-400:])
     return {'schemaVersion': 1, 'runtimeId': RUNTIME, 'backend': 'wsl',
-            'distro': distro, 'sageExecutable': sage, 'pythonExecutable': python,
+            'distro': distro, 'sageExecutable': sage, 'pythonExecutable': python_command[0],
+            'pythonArguments': python_command[1:],
             'sageVersion': result.stdout.strip(), 'recipeId': RECIPE,
             'operations': list(OPERATIONS), 'qualification': 'candidate'}
 
@@ -104,7 +109,7 @@ def run(distro, request_path, timeout):
     if not worker.is_file():
         raise RuntimeError('Sage worker script is missing.')
     try:
-        sage, python = discover(distro)
+        sage, python_command = discover(distro)
         worker_linux = wsl_path(distro, worker)
         directory_linux = wsl_path(distro, directory)
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
@@ -115,7 +120,7 @@ def run(distro, request_path, timeout):
     with worker_request_path.open('x', encoding='utf-8') as stream:
         json.dump(worker_request, stream, indent=2)
         stream.write('\n')
-    command = ['wsl.exe', '-d', distro, '--exec', python, worker_linux, '--request', request_linux]
+    command = ['wsl.exe', '-d', distro, '--exec', *python_command, worker_linux, '--request', request_linux]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                text=True, encoding='utf-8', errors='replace',
                                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)

@@ -119,6 +119,8 @@ public partial class Form1
             }
             view["qualifications"] = assessed;
         }
+        if (result.GetProperty("recipeId").GetString() == "sage.notebook-handoff")
+            view["notebookEvidence"] = ScientificNotebookHistoryEvidence(directory);
         return JsonSerializer.SerializeToElement(view, ScientificJson);
     }
 

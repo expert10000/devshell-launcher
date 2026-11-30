@@ -27,6 +27,8 @@ with tempfile.TemporaryDirectory(prefix="devshell-jupyter-contract-") as tempora
     shutil.copyfile(repo / "JupyterWorkspace/notebooks/04_reproducible_contract.ipynb", source)
     manifest_path = contract.run(source, root / "evidence")
     manifest = contract.verify(manifest_path)
+    assert manifest["schema"] == "devshell.jupyter.notebook.v2"
+    assert (root / "evidence/source.ipynb").is_file()
     assert manifest["kernel"] == "python3"
     assert manifest["environment"]["interpreter"] == str(Path(sys.executable).resolve())
     executed = json.loads((root / "evidence/executed.ipynb").read_text(encoding="utf-8"))
@@ -55,10 +57,22 @@ with tempfile.TemporaryDirectory(prefix="devshell-jupyter-contract-") as tempora
     contract.accept(source, root, replay_dir)
     contract.verify_replay(replay_dir)
     replay_artifact = replay_dir / "replay/executed.ipynb"
-    replay_artifact.write_bytes(replay_artifact.read_bytes() + b" ")
+    original_replay_artifact = replay_artifact.read_bytes()
+    replay_artifact.write_bytes(original_replay_artifact + b" ")
     expect_rejected(lambda: contract.verify_replay(replay_dir), "Executed notebook changed")
+    replay_artifact.write_bytes(original_replay_artifact)
     print("PASS: cold service restart reproduces outputs and rejects replay tampering")
 
     source.write_text(source.read_text(encoding="utf-8").replace("Fraction(1, 2)", "Fraction(2, 2)"), encoding="utf-8")
-    expect_rejected(lambda: contract.verify(manifest_path), "Notebook source changed")
-    print("PASS: environment drift and saved artifact/source tampering rejected")
+    expect_rejected(lambda: contract.verify(manifest_path, check_current_source=True), "Current notebook source changed")
+    contract.verify(manifest_path)
+    source.unlink()
+    contract.verify(manifest_path)
+    contract.verify_replay(replay_dir)
+    moved = root / "moved-evidence"
+    shutil.copytree(replay_dir, moved)
+    contract.verify_replay(moved)
+    saved_source = root / "evidence/source.ipynb"
+    saved_source.write_bytes(saved_source.read_bytes() + b" ")
+    expect_rejected(lambda: contract.verify(manifest_path), "Saved notebook source changed")
+    print("PASS: environment drift and saved source tampering rejected; moved evidence survives source removal")

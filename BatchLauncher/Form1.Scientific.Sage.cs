@@ -72,6 +72,8 @@ public partial class Form1
             ScientificWriteRequest(job, recipe is "sage.exact.v1" or "sage.notebook-handoff" ? parameters : null,
                 additionalOutputs: outputs,
                 timeoutSeconds: recipe == "sage.qualify-exact" ? 600 : recipe == "sage.notebook-handoff" ? 180 : 120);
+            if (recipe == "sage.notebook-handoff")
+                ScientificNotebookRunRecovery.MarkStarted(directory, job.Id, profileId);
             if (recipe == "sage.exact.v1")
             {
                 File.WriteAllText(Path.Combine(directory, "exact-operation.json"),

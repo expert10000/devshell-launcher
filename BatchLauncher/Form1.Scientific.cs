@@ -217,7 +217,11 @@ public partial class Form1
             if(profileId.Length is 0 or >128)throw new InvalidOperationException("Select a workspace profile.");
             if(!_scientificCloseHook){_scientificCloseHook=true;FormClosed+=(_,_)=>{_scientificLifetime.Cancel();foreach(var job in _scientificJobs.Values)if(job.State=="running")job.Cancellation.Cancel();};}
             if(action=="status")data=_scientificJobs.Values.Where(job=>job.ProfileId==profileId).Select(ScientificJobSnapshot).ToArray();
-            else if(action=="history")data=ScientificHistoryList(profileId);
+            else if(action=="history")
+            {
+                await Task.Run(()=>ScientificNotebookRunRecovery.Recover(ScientificDataRoot));
+                data=ScientificHistoryList(profileId);
+            }
             else if(action=="qualification-summary")data=runtimeId=="sage-wsl"
                 ? await Task.Run(()=>ScientificQualificationSummary(profileId,runtimeId)) : ScientificQualificationSummary(profileId,runtimeId);
             else if(action=="ci-matrix")data=ScientificCiMatrix();

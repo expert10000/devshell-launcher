@@ -16,7 +16,8 @@ internal static class ScientificNotebookRunRecovery
     internal static void MarkStarted(string directory, string runId, string profileId,
         int? ownerPid = null, long? ownerStartUtcTicks = null, DateTimeOffset? startedAtUtc = null)
     {
-        if (!RunId.IsMatch(runId) || Path.GetFileName(directory.TrimEnd(Path.DirectorySeparatorChar)) != runId
+        if (!RunId.IsMatch(runId)
+            || !RunId.IsMatch(Path.GetFileName(directory.TrimEnd(Path.DirectorySeparatorChar)))
             || string.IsNullOrWhiteSpace(profileId) || profileId.Length > 128)
             throw new InvalidDataException("Invalid managed notebook run identity.");
         using var owner = Process.GetCurrentProcess();
@@ -67,8 +68,8 @@ internal static class ScientificNotebookRunRecovery
         {
             foreach (var directory in Directory.EnumerateDirectories(runs))
             {
-                var runId = Path.GetFileName(directory);
-                if (!RunId.IsMatch(runId)) continue;
+                var folderId = Path.GetFileName(directory);
+                if (!RunId.IsMatch(folderId)) continue;
                 try
                 {
                     if (IsLink(directory)) continue;
@@ -79,9 +80,10 @@ internal static class ScientificNotebookRunRecovery
                         continue;
                     using var markerDocument = JsonDocument.Parse(File.ReadAllText(markerPath));
                     var marker = markerDocument.RootElement;
+                    var runId = marker.GetProperty("runId").GetString();
                     if (marker.GetProperty("schemaVersion").GetInt32() != 1
                         || marker.GetProperty("kind").GetString() != "scientific.notebook.pending"
-                        || marker.GetProperty("runId").GetString() != runId
+                        || runId == null || !RunId.IsMatch(runId)
                         || marker.GetProperty("runtimeId").GetString() != "sage-wsl"
                         || marker.GetProperty("recipeId").GetString() != Recipe)
                         continue;
@@ -126,7 +128,7 @@ internal static class ScientificNotebookRunRecovery
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException
                     or InvalidOperationException or ArgumentException or KeyNotFoundException or FormatException)
                 {
-                    Debug.WriteLine($"Skipping invalid pending notebook run {runId}: {error.Message}");
+                    Debug.WriteLine($"Skipping invalid pending notebook folder {folderId}: {error.Message}");
                 }
             }
         }

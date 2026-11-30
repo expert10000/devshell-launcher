@@ -6,10 +6,10 @@ Directory.CreateDirectory(Path.Combine(root, "runs"));
 var started = new DateTimeOffset(2026, 11, 30, 10, 0, 0, TimeSpan.Zero);
 var finished = started.AddSeconds(9);
 
-string CreateRun(char character, string profile = "desktop-five", bool mark = true)
+string CreateRun(char character, string profile = "desktop-five", bool mark = true, char? folderCharacter = null)
 {
     var id = new string(character, 32);
-    var directory = Path.Combine(root, "runs", id);
+    var directory = Path.Combine(root, "runs", new string(folderCharacter ?? character, 32));
     Directory.CreateDirectory(directory);
     File.WriteAllText(Path.Combine(directory, "request.json"), JsonSerializer.Serialize(new
     {
@@ -21,7 +21,7 @@ string CreateRun(char character, string profile = "desktop-five", bool mark = tr
 
 try
 {
-    var interrupted = CreateRun('a');
+    var interrupted = CreateRun('a', folderCharacter: 'f');
     Directory.CreateDirectory(Path.Combine(interrupted, "handoff"));
     File.WriteAllText(Path.Combine(interrupted, "handoff", "executed.ipynb"), "partial notebook");
     var active = CreateRun('b');
@@ -39,7 +39,8 @@ try
     if (recovered != 2) throw new Exception($"Expected two interrupted runs, got {recovered}.");
     using var result = JsonDocument.Parse(File.ReadAllText(Path.Combine(interrupted, "results.json")));
     var value = result.RootElement;
-    if (value.GetProperty("state").GetString() != "cancelled"
+    if (value.GetProperty("runId").GetString() != new string('a', 32)
+        || value.GetProperty("state").GetString() != "cancelled"
         || value.GetProperty("stage").GetString() != "restart-recovery"
         || value.GetProperty("durationMs").GetInt64() != 9000
         || value.GetProperty("artifacts").GetArrayLength() != 0

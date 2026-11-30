@@ -71,6 +71,7 @@ try {
   const result = JSON.parse(readFileSync(join(exact.outputDirectory, 'exact', 'results.json'), 'utf8'))
   assert.equal(result.operation, 'rational.add')
   assert.equal(result.result.sum.numerator, '1')
+  await panel.getByLabel('Jupyter Python path').fill(process.env.DEVSHELL_JUPYTER_PYTHON)
   await panel.getByLabel('Sage result path').fill(join(exact.outputDirectory, 'exact', 'results.json'))
   await panel.getByRole('button', { name: 'Run Sage → Jupyter handoff' }).click()
   await panel.getByRole('button', { name: 'Stop', exact: true }).click()

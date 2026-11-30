@@ -17,6 +17,9 @@ jobs:
       - name: Install portable signature verifier
         shell: pwsh
         run: python -m pip install cryptography==42.0.2
+      - name: Install pinned notebook test runtime
+        shell: pwsh
+        run: python -m pip install nbclient==0.10.2 nbformat==5.10.4 ipykernel==6.29.5
       - name: Compile typed journey verifier and broker
         shell: pwsh
         run: |
@@ -27,6 +30,11 @@ jobs:
         shell: pwsh
         run: |
           python -m unittest discover -s tests -p 'test_scientific_typed_journey*.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Polynomial notebook handoff contract
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -p 'test_sage_polynomial_handoff.py' -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   desktop-result-flow:
     runs-on: windows-latest
@@ -67,4 +75,6 @@ jobs:
           node --check tests/scientific-typed-journey-managed-ui-checks.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check tests/sage-jupyter-restart-ui-checks.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check tests/sage-polynomial-panel-ui-checks.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -15,7 +15,16 @@ public partial class Form1
             || !Path.IsPathFullyQualified(sageResult) || !File.Exists(sageResult))
             throw new InvalidOperationException("Select existing absolute Jupyter Python and Sage result paths.");
         var script = Path.Combine(ScientificSourceRoot, "tools", "sage_jupyter_handoff.py");
-        var notebook = Path.Combine(ScientificSourceRoot, "JupyterWorkspace", "notebooks", "sage_exact_handoff.ipynb");
+        if (new FileInfo(sageResult).Length > 65536) throw new InvalidDataException("Sage result exceeds 64 KiB.");
+        using var sageDocument = JsonDocument.Parse(File.ReadAllText(sageResult));
+        var operation = sageDocument.RootElement.GetProperty("operation").GetString();
+        var notebookName = operation switch
+        {
+            "rational.add" => "sage_exact_handoff.ipynb",
+            "polynomial.factor" => "sage_polynomial_handoff.ipynb",
+            _ => throw new InvalidOperationException("Only rational.add and polynomial.factor notebook handoffs are supported.")
+        };
+        var notebook = Path.Combine(ScientificSourceRoot, "JupyterWorkspace", "notebooks", notebookName);
         if (!File.Exists(script) || !File.Exists(notebook)) throw new FileNotFoundException("Pinned notebook handoff source is missing.");
         foreach (var path in new[] { python, script, notebook, sageResult })
             job.ExecutedFiles.Add(ScientificRunFingerprint.ExecutedFile(path, path == python ? "executable" : "argument"));

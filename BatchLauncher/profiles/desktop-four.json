@@ -428,7 +428,7 @@
           "cwd": "C:\\Users\\janko\\OneDrive\\Desktop\\DEVSHELL\\devshell-launcher\\JupyterWorkspace",
           "steps": [
             {
-              "run": "& '${vars.jupyterPython}' '..\\tools\\jupyter_notebook_contract.py' accept --workspace . --source notebooks\\04_reproducible_contract.ipynb --output-root (Join-Path $env:LOCALAPPDATA 'DevShellLauncher\\jupyter-contract')"
+              "run": "& '${vars.jupyterPython}' '..\\tools\\jupyter_notebook_contract.py' accept --workspace . --source notebooks\\04_reproducible_contract.ipynb --output-root (Join-Path $env:LOCALAPPDATA 'DevShellLauncher\\jupyter-contract') --bundle"
             }
           ]
         },

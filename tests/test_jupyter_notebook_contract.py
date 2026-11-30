@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+import zipfile
 
 
 repo = Path(__file__).resolve().parents[1]
@@ -56,6 +57,22 @@ with tempfile.TemporaryDirectory(prefix="devshell-jupyter-contract-") as tempora
     replay_dir = root / "replay-evidence"
     contract.accept(source, root, replay_dir)
     contract.verify_replay(replay_dir)
+    archive = root / "replay-evidence.zip"
+    repeat_archive = root / "repeat.zip"
+    assert contract.bundle(replay_dir, archive) == contract.bundle(replay_dir, repeat_archive)
+    assert contract.verify_bundle(archive)["cell_outputs_sha256"] == contract.verify_replay(replay_dir)["cell_outputs_sha256"]
+    altered_archive = root / "altered.zip"
+    with zipfile.ZipFile(archive) as original, zipfile.ZipFile(altered_archive, "w") as altered:
+        for item in original.infolist():
+            data = original.read(item)
+            if item.filename == "replay/executed.ipynb":
+                data += b" "
+            altered.writestr(item, data)
+    expect_rejected(lambda: contract.verify_bundle(altered_archive), "Executed notebook changed")
+    with zipfile.ZipFile(root / "extra-entry.zip", "w") as invalid:
+        invalid.writestr("../outside", b"not allowed")
+    expect_rejected(lambda: contract.verify_bundle(root / "extra-entry.zip"), "archive inventory changed")
+    print("PASS: deterministic portable archive verifies and rejects changed or extra entries")
     replay_artifact = replay_dir / "replay/executed.ipynb"
     original_replay_artifact = replay_artifact.read_bytes()
     replay_artifact.write_bytes(original_replay_artifact + b" ")

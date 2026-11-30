@@ -16,13 +16,21 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import uuid
+import zipfile
 
 import nbformat
 from nbclient import NotebookClient
 
 
 PACKAGES = ("jupyterlab", "notebook", "ipykernel", "nbclient", "nbformat")
+BUNDLE_FILES = (
+    "source.ipynb", "executed.ipynb", "manifest.json", "replay.json",
+    "replay/source.ipynb", "replay/executed.ipynb", "replay/manifest.json",
+)
+MAX_BUNDLE_FILE_BYTES = 16 * 1024 * 1024
+MAX_BUNDLE_BYTES = 64 * 1024 * 1024
 
 
 def digest(data):
@@ -172,6 +180,66 @@ def verify_replay(output_dir, *, check_current_source=False):
     return record
 
 
+def bundle(output_dir, archive):
+    output_dir = output_dir.resolve(strict=True)
+    verify_replay(output_dir)
+    archive = archive.resolve()
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    if archive.exists():
+        raise FileExistsError(f"Archive already exists: {archive}")
+    entries = []
+    total = 0
+    for name in BUNDLE_FILES:
+        path = output_dir / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Missing or linked notebook evidence: {name}")
+        data = path.read_bytes()
+        total += len(data)
+        if len(data) > MAX_BUNDLE_FILE_BYTES or total > MAX_BUNDLE_BYTES:
+            raise ValueError("Notebook evidence exceeds bundle size limits")
+        entries.append((name, data))
+    temporary = archive.with_name(archive.name + "." + uuid.uuid4().hex + ".tmp")
+    try:
+        with zipfile.ZipFile(temporary, "w") as packed:
+            for name, data in entries:
+                info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_STORED
+                info.external_attr = 0o100644 << 16
+                packed.writestr(info, data)
+        if temporary.stat().st_size > MAX_BUNDLE_BYTES:
+            raise ValueError("Notebook archive exceeds the size limit")
+        if archive.exists():
+            raise FileExistsError(f"Archive already exists: {archive}")
+        temporary.replace(archive)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return digest(archive.read_bytes())
+
+
+def verify_bundle(archive):
+    archive = archive.resolve(strict=True)
+    if archive.stat().st_size > MAX_BUNDLE_BYTES:
+        raise ValueError("Notebook archive exceeds the size limit")
+    with zipfile.ZipFile(archive) as packed:
+        infos = packed.infolist()
+        if len(infos) != len(BUNDLE_FILES) or {item.filename for item in infos} != set(BUNDLE_FILES):
+            raise ValueError("Notebook archive inventory changed")
+        if any(item.is_dir() or item.compress_type != zipfile.ZIP_STORED
+               or item.file_size > MAX_BUNDLE_FILE_BYTES or (item.external_attr >> 16) & 0o170000 == 0o120000
+               for item in infos):
+            raise ValueError("Notebook archive contains unsupported entries")
+        if sum(item.file_size for item in infos) > MAX_BUNDLE_BYTES:
+            raise ValueError("Notebook archive expands beyond the size limit")
+        with tempfile.TemporaryDirectory(prefix="devshell-jupyter-bundle-") as folder:
+            root = Path(folder)
+            for item in infos:
+                target = root / item.filename
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(packed.read(item))
+            record = verify_replay(root)
+    return {"archive_sha256": digest(archive.read_bytes()), "cell_outputs_sha256": record["cell_outputs_sha256"]}
+
+
 def accept(source, workspace, output_dir):
     source = source.resolve(strict=True)
     workspace = workspace.resolve(strict=True)
@@ -229,12 +297,18 @@ def main():
     replay_parser = subparsers.add_parser("verify-replay")
     replay_parser.add_argument("--output-dir", type=Path, required=True)
     replay_parser.add_argument("--check-current-source", action="store_true")
+    bundle_parser = subparsers.add_parser("bundle")
+    bundle_parser.add_argument("--output-dir", type=Path, required=True)
+    bundle_parser.add_argument("--archive", type=Path, required=True)
+    bundle_verify_parser = subparsers.add_parser("verify-bundle")
+    bundle_verify_parser.add_argument("--archive", type=Path, required=True)
     accept_parser = subparsers.add_parser("accept")
     accept_parser.add_argument("--source", type=Path, required=True)
     accept_parser.add_argument("--workspace", type=Path, required=True)
     destination = accept_parser.add_mutually_exclusive_group(required=True)
     destination.add_argument("--output-dir", type=Path)
     destination.add_argument("--output-root", type=Path)
+    accept_parser.add_argument("--bundle", action="store_true", help="Save a verified ZIP beside the run directory")
     args = parser.parse_args()
     if args.action == "run":
         print(run(args.source, args.output_dir))
@@ -244,9 +318,17 @@ def main():
             args.output_root.mkdir(parents=True, exist_ok=True)
             output_dir = args.output_root / ("run-" + uuid.uuid4().hex)
         print(f"Jupyter start, execute, stop, restart, replay, and cold verify passed: {accept(args.source, args.workspace, output_dir)}")
+        if args.bundle:
+            archive = output_dir.with_suffix(".zip")
+            print(f"Notebook archive: {archive} / SHA-256 {bundle(output_dir, archive)}")
     elif args.action == "verify-replay":
         verified = verify_replay(args.output_dir, check_current_source=args.check_current_source)
         print(f"Verified two saved notebook runs with output SHA-256 {verified['cell_outputs_sha256']}")
+    elif args.action == "bundle":
+        print(f"Notebook archive SHA-256 {bundle(args.output_dir, args.archive)}")
+    elif args.action == "verify-bundle":
+        verified = verify_bundle(args.archive)
+        print(f"Verified notebook archive {verified['archive_sha256']} and outputs {verified['cell_outputs_sha256']}")
     else:
         verified = verify(args.manifest, check_current_source=args.check_current_source)
         print(f"Verified {verified['source']} and saved outputs")

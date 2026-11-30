@@ -11,7 +11,7 @@ In the modern DevShell profiles, run **Jupyter - Verify Notebook Contract**
 from Jupyter Studio's quick tasks. Each invocation gets a separate `run-<id>`
 folder under `%LOCALAPPDATA%\DevShellLauncher\jupyter-contract`, so concurrent
 or repeated tasks cannot overwrite earlier evidence. The task prints its
-evidence path when it completes.
+evidence path and saves a ZIP archive beside that folder when it completes.
 
 From the repository root, set `$jupyterPython` to the Python executable used
 by the selected DevShell profile, then run:
@@ -21,7 +21,7 @@ $jupyterPython = 'G:\master\.venvs\devshell-jupyter\Scripts\python.exe'
 & $jupyterPython tools/jupyter_notebook_contract.py accept `
   --workspace JupyterWorkspace `
   --source JupyterWorkspace/notebooks/04_reproducible_contract.ipynb `
-  --output-root C:\jupyter-contract-evidence
+  --output-root C:\jupyter-contract-evidence --bundle
 ```
 
 The printed run directory contains the saved `source.ipynb`, `executed.ipynb`,
@@ -45,3 +45,17 @@ acceptance command exercises DevShell's service controller and a Jupyter
 kernel; UI open/reopen acceptance remains in
 `tools/Run-Jupyter-Reopen-Acceptance.ps1`. The fixed Sage result handoff is
 separately covered by `tools/sage_jupyter_handoff.py`.
+
+The ZIP beside a completed run contains exactly the two saved sources, two
+executed notebooks, two manifests, and the replay record. Verify the archive
+without manually extracting it:
+
+```powershell
+& $jupyterPython tools/jupyter_notebook_contract.py verify-bundle `
+  --archive C:\jupyter-contract-evidence\run-<id>.zip
+```
+
+The archive has fixed member names, size limits, and no links or path traversal.
+Its bytes are deterministic for a given run directory. Verification still
+requires the same pinned Jupyter Python and package inventory; the archive is
+portable across checkout paths, not a cross-environment qualification.

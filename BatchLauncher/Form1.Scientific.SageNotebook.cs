@@ -22,7 +22,8 @@ public partial class Form1
         {
             "rational.add" => "sage_exact_handoff.ipynb",
             "polynomial.factor" => "sage_polynomial_handoff.ipynb",
-            _ => throw new InvalidOperationException("Only rational.add and polynomial.factor notebook handoffs are supported.")
+            "matrix.solve" => "sage_matrix_handoff.ipynb",
+            _ => throw new InvalidOperationException("Only rational.add, polynomial.factor and matrix.solve notebook handoffs are supported.")
         };
         var notebook = Path.Combine(ScientificSourceRoot, "JupyterWorkspace", "notebooks", notebookName);
         if (!File.Exists(script) || !File.Exists(notebook)) throw new FileNotFoundException("Pinned notebook handoff source is missing.");

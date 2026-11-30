@@ -18,6 +18,7 @@ import ipykernel
 REPO = Path(__file__).resolve().parent.parent
 TEMPLATE = REPO / 'JupyterWorkspace/notebooks/sage_exact_handoff.ipynb'
 POLYNOMIAL_TEMPLATE = REPO / 'JupyterWorkspace/notebooks/sage_polynomial_handoff.ipynb'
+MATRIX_TEMPLATE = REPO / 'JupyterWorkspace/notebooks/sage_matrix_handoff.ipynb'
 WORKER = REPO / 'tools/scientific-sage-worker.py'
 EXPECTED = 'SAGE_HANDOFF=1/2'
 
@@ -27,7 +28,7 @@ def digest(path):
 
 
 def exact(value):
-    if set(value) != {'numerator', 'denominator'}:
+    if not isinstance(value, dict) or set(value) != {'numerator', 'denominator'}:
         raise ValueError('A rational requires numerator and denominator.')
     for part in value.values():
         if not isinstance(part, str) or len(part) > 18 or not part.lstrip('-').isdigit():
@@ -54,7 +55,7 @@ def multiply(left, right):
 
 def checked_polynomial(source, value):
     parameters = source.get('parameters', {})
-    if set(parameters) != {'coefficients'}:
+    if not isinstance(parameters, dict) or set(parameters) != {'coefficients'}:
         raise ValueError('Sage polynomial request has unexpected parameters.')
     requested = polynomial(parameters['coefficients'])
     if len(requested) < 2 or requested[-1] == 0:
@@ -86,6 +87,45 @@ def checked_polynomial(source, value):
     return {'type': 'polynomial', 'coefficients': result['coefficients'], 'factorCount': len(factors)}
 
 
+def checked_matrix(source, value):
+    parameters = source.get('parameters', {})
+    result = value['result']
+    if (not isinstance(parameters, dict) or set(parameters) != {'matrix', 'rhs'}
+            or not isinstance(result, dict) or set(result) != {'matrix', 'rhs', 'solution', 'verified'}
+            or result['verified'] is not True):
+        raise ValueError('Sage matrix request or result has an unexpected shape.')
+    source_rows = parameters['matrix']
+    if not isinstance(source_rows, list) or not 1 <= len(source_rows) <= 6:
+        raise ValueError('Sage matrix dimension must be one to six.')
+    size = len(source_rows)
+    if any(not isinstance(row, list) or len(row) != size for row in source_rows):
+        raise ValueError('Sage matrix must be square.')
+    if any(not isinstance(item, list) or len(item) != size for item in (parameters['rhs'], result['rhs'], result['solution'])):
+        raise ValueError('Sage matrix vector length changed.')
+    result_rows = result['matrix']
+    if not isinstance(result_rows, list) or len(result_rows) != size or any(not isinstance(row, list) or len(row) != size for row in result_rows):
+        raise ValueError('Sage result matrix shape changed.')
+    matrix = [[exact(item) for item in row] for row in source_rows]
+    rhs = [exact(item) for item in parameters['rhs']]
+    if matrix != [[exact(item) for item in row] for row in result_rows] or rhs != [exact(item) for item in result['rhs']]:
+        raise ValueError('Sage matrix result differs from its request.')
+    solution = [exact(item) for item in result['solution']]
+    if any(sum((matrix[i][j] * solution[j] for j in range(size)), Fraction(0)) != rhs[i] for i in range(size)):
+        raise ValueError('Sage matrix solution did not reconstruct the right-hand side.')
+    # A*x=b alone does not prove uniqueness. Exact Gaussian elimination does.
+    reduced = [row.copy() for row in matrix]
+    for column in range(size):
+        pivot = next((row for row in range(column, size) if reduced[row][column] != 0), None)
+        if pivot is None:
+            raise ValueError('Sage matrix is singular; no unique solution exists.')
+        reduced[column], reduced[pivot] = reduced[pivot], reduced[column]
+        for row in range(column + 1, size):
+            factor = reduced[row][column] / reduced[column][column]
+            for entry in range(column, size):
+                reduced[row][entry] -= factor * reduced[column][entry]
+    return {'type': 'matrix-solution', 'size': size, 'solution': result['solution']}
+
+
 def checked_result(source, value):
     operation = value['operation']
     if source.get('operation') != operation:
@@ -94,8 +134,12 @@ def checked_result(source, value):
         result = checked_polynomial(source, value)
         expected = 'SAGE_POLYNOMIAL=' + json.dumps([str(item) for item in polynomial(result['coefficients'])], separators=(',', ':'))
         return POLYNOMIAL_TEMPLATE, expected, result
+    if operation == 'matrix.solve':
+        result = checked_matrix(source, value)
+        expected = 'SAGE_MATRIX=' + json.dumps([str(exact(item)) for item in result['solution']], separators=(',', ':'))
+        return MATRIX_TEMPLATE, expected, result
     if operation != 'rational.add':
-        raise ValueError('Only rational.add and polynomial.factor typed results are admitted.')
+        raise ValueError('Only rational.add, polynomial.factor and matrix.solve typed results are admitted.')
     result = value['result']
     requested = source.get('parameters', {})
     if set(requested) != {'left', 'right'} or exact(requested['left']) != exact(result['left']) or exact(requested['right']) != exact(result['right']):
@@ -146,12 +190,13 @@ def verify(directory):
     if digest(record_path) != (directory / 'results.json.sha256').read_text().strip():
         raise ValueError('Notebook record hash changed.')
     operation = record.get('operation')
-    template = POLYNOMIAL_TEMPLATE if operation == 'polynomial.factor' else TEMPLATE
-    schema = 2 if operation == 'polynomial.factor' else 1
+    templates = {'rational.add': (TEMPLATE, 1), 'polynomial.factor': (POLYNOMIAL_TEMPLATE, 2),
+                 'matrix.solve': (MATRIX_TEMPLATE, 3)}
+    template, schema = templates.get(operation, (TEMPLATE, 1))
     if (record.get('schemaVersion') != schema or record.get('kind') != f'sage.jupyter.typed-handoff.v{schema}'
             or record.get('state') != 'succeeded' or record.get('runtimeId') != 'sage-wsl'
             or record.get('recipeId') != 'sage.notebook-handoff'
-            or operation not in ('rational.add', 'polynomial.factor')):
+            or operation not in templates):
         raise ValueError('Notebook record is not a successful typed handoff.')
     expected_files = {'sage-result.json', 'sage-request.json', 'source.ipynb', 'executed.ipynb',
                       'kernels/sage-handoff/kernel.json'}
@@ -223,7 +268,7 @@ def run(args):
             os.environ['JUPYTER_PATH'] = previous
     names = ('sage-result.json', 'sage-request.json', 'source.ipynb', 'executed.ipynb',
              'kernels/sage-handoff/kernel.json')
-    schema = 2 if source['operation'] == 'polynomial.factor' else 1
+    schema = {'rational.add': 1, 'polynomial.factor': 2, 'matrix.solve': 3}[source['operation']]
     record = {'schemaVersion': schema, 'kind': f'sage.jupyter.typed-handoff.v{schema}', 'state': 'succeeded',
         'runId': args.run_id, 'sageRunId': source['runId'], 'runtimeId': 'sage-wsl',
         'recipeId': 'sage.notebook-handoff', 'operation': source['operation'],

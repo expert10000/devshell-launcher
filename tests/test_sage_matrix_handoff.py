@@ -7,6 +7,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 import uuid
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,6 +54,18 @@ class MatrixHandoffChecks(unittest.TestCase):
             self.assertEqual(record['kind'], 'sage.jupyter.typed-handoff.v3')
             self.assertEqual(record['result']['size'], 2)
             self.assertEqual(HANDOFF.verify(output), verdict)
+            first = root / 'handoff-one.zip'
+            second = root / 'handoff-two.zip'
+            self.assertEqual(HANDOFF.bundle(output, first), HANDOFF.bundle(output, second))
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            self.assertEqual(HANDOFF.verify_bundle(first)['archiveSha256'], HANDOFF.digest(first))
+            extra = root / 'extra.zip'
+            with zipfile.ZipFile(first) as original, zipfile.ZipFile(extra, 'w') as changed:
+                for item in original.infolist():
+                    changed.writestr(item, original.read(item))
+                changed.writestr('../outside', b'bad')
+            with self.assertRaisesRegex(ValueError, 'inventory changed'):
+                HANDOFF.verify_bundle(extra)
             notebook = output / 'executed.ipynb'
             notebook.write_bytes(notebook.read_bytes() + b' ')
             with self.assertRaisesRegex(ValueError, 'executed.ipynb hash changed'):

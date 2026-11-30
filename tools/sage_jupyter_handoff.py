@@ -9,6 +9,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
+import uuid
+import zipfile
 
 import nbclient
 import nbformat
@@ -21,6 +24,10 @@ POLYNOMIAL_TEMPLATE = REPO / 'JupyterWorkspace/notebooks/sage_polynomial_handoff
 MATRIX_TEMPLATE = REPO / 'JupyterWorkspace/notebooks/sage_matrix_handoff.ipynb'
 WORKER = REPO / 'tools/scientific-sage-worker.py'
 EXPECTED = 'SAGE_HANDOFF=1/2'
+EVIDENCE_FILES = ('sage-result.json', 'sage-request.json', 'source.ipynb', 'executed.ipynb',
+                  'kernels/sage-handoff/kernel.json', 'results.json', 'results.json.sha256')
+MAX_EVIDENCE_FILE = 2 * 1024 * 1024
+MAX_EVIDENCE_ARCHIVE = 16 * 1024 * 1024
 
 
 def digest(path):
@@ -285,19 +292,77 @@ def run(args):
     return verify(directory)
 
 
+def bundle(directory, archive):
+    directory = Path(directory).resolve(strict=True)
+    archive = Path(archive).resolve()
+    if archive.is_relative_to(directory):
+        raise ValueError('Notebook archive must be outside the evidence directory.')
+    verify(directory)
+    for name in EVIDENCE_FILES:
+        path = directory / name
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_EVIDENCE_FILE:
+            raise ValueError('Notebook evidence file is missing, linked, or too large: ' + name)
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    temporary = archive.with_name('.' + archive.name + '.' + uuid.uuid4().hex + '.tmp')
+    try:
+        with zipfile.ZipFile(temporary, 'w') as output:
+            for name in EVIDENCE_FILES:
+                info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_STORED
+                info.external_attr = 0o100644 << 16
+                output.writestr(info, (directory / name).read_bytes())
+        if temporary.stat().st_size > MAX_EVIDENCE_ARCHIVE:
+            raise ValueError('Notebook archive exceeds 16 MiB.')
+        os.replace(temporary, archive)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return digest(archive)
+
+
+def verify_bundle(archive):
+    archive = Path(archive).resolve(strict=True)
+    if archive.stat().st_size > MAX_EVIDENCE_ARCHIVE:
+        raise ValueError('Notebook archive exceeds 16 MiB.')
+    with tempfile.TemporaryDirectory(prefix='sage-handoff-verify-') as folder, zipfile.ZipFile(archive) as source:
+        entries = source.infolist()
+        if len(entries) != len(EVIDENCE_FILES) or set(item.filename for item in entries) != set(EVIDENCE_FILES):
+            raise ValueError('Notebook archive inventory changed.')
+        for item in entries:
+            if (item.compress_type != zipfile.ZIP_STORED or item.flag_bits & 1
+                    or (item.external_attr >> 16) & 0o170000 != 0o100000
+                    or item.file_size > MAX_EVIDENCE_FILE):
+                raise ValueError('Notebook archive contains an unsupported entry.')
+            path = Path(folder) / item.filename
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(source.read(item))
+        verdict = verify(folder)
+    return {**verdict, 'archiveSha256': digest(archive)}
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=('run', 'verify'))
+    parser.add_argument('command', choices=('run', 'verify', 'bundle', 'verify-bundle'))
     parser.add_argument('--sage-result', type=Path)
-    parser.add_argument('--output-root', type=Path, required=True)
+    parser.add_argument('--output-root', type=Path)
     parser.add_argument('--run-id')
+    parser.add_argument('--archive', type=Path)
     args = parser.parse_args()
+    if args.command != 'verify-bundle' and not args.output_root:
+        parser.error(args.command + ' requires --output-root')
     if args.command == 'run':
         if not args.sage_result or not args.run_id:
             parser.error('run requires --sage-result and --run-id')
         result = run(args)
-    else:
+    elif args.command == 'verify':
         result = verify(args.output_root)
+    elif args.command == 'bundle':
+        if not args.archive:
+            parser.error('bundle requires --archive')
+        result = {'archiveSha256': bundle(args.output_root, args.archive)}
+    else:
+        if not args.archive:
+            parser.error('verify-bundle requires --archive')
+        result = verify_bundle(args.archive)
     print(json.dumps(result, separators=(',', ':')))
 
 

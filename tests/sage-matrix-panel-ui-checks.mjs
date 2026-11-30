@@ -63,11 +63,20 @@ try {
     [join(root, 'tools', 'sage_jupyter_handoff.py'), 'verify', '--output-root', output],
     { encoding: 'utf8', timeout: 30000 }))
   assert.equal(verified.verdict, 'verified-typed-handoff')
+  const archive = join(handoff.outputDirectory, 'handoff.zip')
+  const bundled = JSON.parse(execFileSync(python,
+    [join(root, 'tools', 'sage_jupyter_handoff.py'), 'bundle', '--output-root', output, '--archive', archive],
+    { encoding: 'utf8', timeout: 30000 }))
+  const reopened = JSON.parse(execFileSync(python,
+    [join(root, 'tools', 'sage_jupyter_handoff.py'), 'verify-bundle', '--archive', archive],
+    { encoding: 'utf8', timeout: 30000 }))
+  assert.equal(reopened.archiveSha256, bundled.archiveSha256)
+  assert.equal(reopened.verdict, 'verified-typed-handoff')
   const history = await bridge('history')
   assert.equal(history.find(item => item.jobId === handoff.jobId)?.state, 'succeeded')
   const saved = await bridge('history-result', { jobId: handoff.jobId })
   assert.equal(saved.notebookEvidence.state, 'current')
-  console.log(`PASS: unique Sage matrix solution reconstructed in pinned notebook and History (${handoff.jobId})`)
+  console.log(`PASS: unique Sage matrix solution, saved archive, and History (${handoff.jobId})`)
 } finally {
   await browser.close()
 }

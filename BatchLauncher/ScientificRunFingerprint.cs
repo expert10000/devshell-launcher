@@ -353,7 +353,8 @@ public static class ScientificRunFingerprint
         if (recipeId == "sage.notebook-handoff") names.AddRange(new[] {
             "BatchLauncher/Form1.Scientific.SageNotebook.cs", "tools/sage_jupyter_handoff.py",
             "JupyterWorkspace/notebooks/sage_exact_handoff.ipynb",
-            "JupyterWorkspace/notebooks/sage_polynomial_handoff.ipynb", "tools/scientific-sage-worker.py" });
+            "JupyterWorkspace/notebooks/sage_polynomial_handoff.ipynb",
+            "JupyterWorkspace/notebooks/sage_matrix_handoff.ipynb", "tools/scientific-sage-worker.py" });
         if (recipeId == "lab.probe") names.AddRange(new[] { "BatchLauncher/Form1.Scientific.RuntimeLab.cs", "tools/runtime-lab/Program.cs" });
         if (recipeId == "l5.worker") names.AddRange(new[] { "BatchLauncher/Form1.Scientific.L5.cs", "BatchLauncher/Form1.Scientific.Cgal.cs",
             "tools/scientific-cgal-worker.py", "tools/scientific-mesh-worker.py", "tools/scientific-gmsh-worker.py", "tools/scientific_worker_contract.py" });

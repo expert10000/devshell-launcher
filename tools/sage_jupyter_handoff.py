@@ -9,6 +9,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
+import uuid
+import zipfile
 
 import nbclient
 import nbformat
@@ -18,8 +21,13 @@ import ipykernel
 REPO = Path(__file__).resolve().parent.parent
 TEMPLATE = REPO / 'JupyterWorkspace/notebooks/sage_exact_handoff.ipynb'
 POLYNOMIAL_TEMPLATE = REPO / 'JupyterWorkspace/notebooks/sage_polynomial_handoff.ipynb'
+MATRIX_TEMPLATE = REPO / 'JupyterWorkspace/notebooks/sage_matrix_handoff.ipynb'
 WORKER = REPO / 'tools/scientific-sage-worker.py'
 EXPECTED = 'SAGE_HANDOFF=1/2'
+EVIDENCE_FILES = ('sage-result.json', 'sage-request.json', 'source.ipynb', 'executed.ipynb',
+                  'kernels/sage-handoff/kernel.json', 'results.json', 'results.json.sha256')
+MAX_EVIDENCE_FILE = 2 * 1024 * 1024
+MAX_EVIDENCE_ARCHIVE = 16 * 1024 * 1024
 
 
 def digest(path):
@@ -27,7 +35,7 @@ def digest(path):
 
 
 def exact(value):
-    if set(value) != {'numerator', 'denominator'}:
+    if not isinstance(value, dict) or set(value) != {'numerator', 'denominator'}:
         raise ValueError('A rational requires numerator and denominator.')
     for part in value.values():
         if not isinstance(part, str) or len(part) > 18 or not part.lstrip('-').isdigit():
@@ -54,7 +62,7 @@ def multiply(left, right):
 
 def checked_polynomial(source, value):
     parameters = source.get('parameters', {})
-    if set(parameters) != {'coefficients'}:
+    if not isinstance(parameters, dict) or set(parameters) != {'coefficients'}:
         raise ValueError('Sage polynomial request has unexpected parameters.')
     requested = polynomial(parameters['coefficients'])
     if len(requested) < 2 or requested[-1] == 0:
@@ -86,6 +94,45 @@ def checked_polynomial(source, value):
     return {'type': 'polynomial', 'coefficients': result['coefficients'], 'factorCount': len(factors)}
 
 
+def checked_matrix(source, value):
+    parameters = source.get('parameters', {})
+    result = value['result']
+    if (not isinstance(parameters, dict) or set(parameters) != {'matrix', 'rhs'}
+            or not isinstance(result, dict) or set(result) != {'matrix', 'rhs', 'solution', 'verified'}
+            or result['verified'] is not True):
+        raise ValueError('Sage matrix request or result has an unexpected shape.')
+    source_rows = parameters['matrix']
+    if not isinstance(source_rows, list) or not 1 <= len(source_rows) <= 6:
+        raise ValueError('Sage matrix dimension must be one to six.')
+    size = len(source_rows)
+    if any(not isinstance(row, list) or len(row) != size for row in source_rows):
+        raise ValueError('Sage matrix must be square.')
+    if any(not isinstance(item, list) or len(item) != size for item in (parameters['rhs'], result['rhs'], result['solution'])):
+        raise ValueError('Sage matrix vector length changed.')
+    result_rows = result['matrix']
+    if not isinstance(result_rows, list) or len(result_rows) != size or any(not isinstance(row, list) or len(row) != size for row in result_rows):
+        raise ValueError('Sage result matrix shape changed.')
+    matrix = [[exact(item) for item in row] for row in source_rows]
+    rhs = [exact(item) for item in parameters['rhs']]
+    if matrix != [[exact(item) for item in row] for row in result_rows] or rhs != [exact(item) for item in result['rhs']]:
+        raise ValueError('Sage matrix result differs from its request.')
+    solution = [exact(item) for item in result['solution']]
+    if any(sum((matrix[i][j] * solution[j] for j in range(size)), Fraction(0)) != rhs[i] for i in range(size)):
+        raise ValueError('Sage matrix solution did not reconstruct the right-hand side.')
+    # A*x=b alone does not prove uniqueness. Exact Gaussian elimination does.
+    reduced = [row.copy() for row in matrix]
+    for column in range(size):
+        pivot = next((row for row in range(column, size) if reduced[row][column] != 0), None)
+        if pivot is None:
+            raise ValueError('Sage matrix is singular; no unique solution exists.')
+        reduced[column], reduced[pivot] = reduced[pivot], reduced[column]
+        for row in range(column + 1, size):
+            factor = reduced[row][column] / reduced[column][column]
+            for entry in range(column, size):
+                reduced[row][entry] -= factor * reduced[column][entry]
+    return {'type': 'matrix-solution', 'size': size, 'solution': result['solution']}
+
+
 def checked_result(source, value):
     operation = value['operation']
     if source.get('operation') != operation:
@@ -94,8 +141,12 @@ def checked_result(source, value):
         result = checked_polynomial(source, value)
         expected = 'SAGE_POLYNOMIAL=' + json.dumps([str(item) for item in polynomial(result['coefficients'])], separators=(',', ':'))
         return POLYNOMIAL_TEMPLATE, expected, result
+    if operation == 'matrix.solve':
+        result = checked_matrix(source, value)
+        expected = 'SAGE_MATRIX=' + json.dumps([str(exact(item)) for item in result['solution']], separators=(',', ':'))
+        return MATRIX_TEMPLATE, expected, result
     if operation != 'rational.add':
-        raise ValueError('Only rational.add and polynomial.factor typed results are admitted.')
+        raise ValueError('Only rational.add, polynomial.factor and matrix.solve typed results are admitted.')
     result = value['result']
     requested = source.get('parameters', {})
     if set(requested) != {'left', 'right'} or exact(requested['left']) != exact(result['left']) or exact(requested['right']) != exact(result['right']):
@@ -146,12 +197,13 @@ def verify(directory):
     if digest(record_path) != (directory / 'results.json.sha256').read_text().strip():
         raise ValueError('Notebook record hash changed.')
     operation = record.get('operation')
-    template = POLYNOMIAL_TEMPLATE if operation == 'polynomial.factor' else TEMPLATE
-    schema = 2 if operation == 'polynomial.factor' else 1
+    templates = {'rational.add': (TEMPLATE, 1), 'polynomial.factor': (POLYNOMIAL_TEMPLATE, 2),
+                 'matrix.solve': (MATRIX_TEMPLATE, 3)}
+    template, schema = templates.get(operation, (TEMPLATE, 1))
     if (record.get('schemaVersion') != schema or record.get('kind') != f'sage.jupyter.typed-handoff.v{schema}'
             or record.get('state') != 'succeeded' or record.get('runtimeId') != 'sage-wsl'
             or record.get('recipeId') != 'sage.notebook-handoff'
-            or operation not in ('rational.add', 'polynomial.factor')):
+            or operation not in templates):
         raise ValueError('Notebook record is not a successful typed handoff.')
     expected_files = {'sage-result.json', 'sage-request.json', 'source.ipynb', 'executed.ipynb',
                       'kernels/sage-handoff/kernel.json'}
@@ -223,7 +275,7 @@ def run(args):
             os.environ['JUPYTER_PATH'] = previous
     names = ('sage-result.json', 'sage-request.json', 'source.ipynb', 'executed.ipynb',
              'kernels/sage-handoff/kernel.json')
-    schema = 2 if source['operation'] == 'polynomial.factor' else 1
+    schema = {'rational.add': 1, 'polynomial.factor': 2, 'matrix.solve': 3}[source['operation']]
     record = {'schemaVersion': schema, 'kind': f'sage.jupyter.typed-handoff.v{schema}', 'state': 'succeeded',
         'runId': args.run_id, 'sageRunId': source['runId'], 'runtimeId': 'sage-wsl',
         'recipeId': 'sage.notebook-handoff', 'operation': source['operation'],
@@ -240,19 +292,77 @@ def run(args):
     return verify(directory)
 
 
+def bundle(directory, archive):
+    directory = Path(directory).resolve(strict=True)
+    archive = Path(archive).resolve()
+    if archive.is_relative_to(directory):
+        raise ValueError('Notebook archive must be outside the evidence directory.')
+    verify(directory)
+    for name in EVIDENCE_FILES:
+        path = directory / name
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_EVIDENCE_FILE:
+            raise ValueError('Notebook evidence file is missing, linked, or too large: ' + name)
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    temporary = archive.with_name('.' + archive.name + '.' + uuid.uuid4().hex + '.tmp')
+    try:
+        with zipfile.ZipFile(temporary, 'w') as output:
+            for name in EVIDENCE_FILES:
+                info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_STORED
+                info.external_attr = 0o100644 << 16
+                output.writestr(info, (directory / name).read_bytes())
+        if temporary.stat().st_size > MAX_EVIDENCE_ARCHIVE:
+            raise ValueError('Notebook archive exceeds 16 MiB.')
+        os.replace(temporary, archive)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return digest(archive)
+
+
+def verify_bundle(archive):
+    archive = Path(archive).resolve(strict=True)
+    if archive.stat().st_size > MAX_EVIDENCE_ARCHIVE:
+        raise ValueError('Notebook archive exceeds 16 MiB.')
+    with tempfile.TemporaryDirectory(prefix='sage-handoff-verify-') as folder, zipfile.ZipFile(archive) as source:
+        entries = source.infolist()
+        if len(entries) != len(EVIDENCE_FILES) or set(item.filename for item in entries) != set(EVIDENCE_FILES):
+            raise ValueError('Notebook archive inventory changed.')
+        for item in entries:
+            if (item.compress_type != zipfile.ZIP_STORED or item.flag_bits & 1
+                    or (item.external_attr >> 16) & 0o170000 != 0o100000
+                    or item.file_size > MAX_EVIDENCE_FILE):
+                raise ValueError('Notebook archive contains an unsupported entry.')
+            path = Path(folder) / item.filename
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(source.read(item))
+        verdict = verify(folder)
+    return {**verdict, 'archiveSha256': digest(archive)}
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=('run', 'verify'))
+    parser.add_argument('command', choices=('run', 'verify', 'bundle', 'verify-bundle'))
     parser.add_argument('--sage-result', type=Path)
-    parser.add_argument('--output-root', type=Path, required=True)
+    parser.add_argument('--output-root', type=Path)
     parser.add_argument('--run-id')
+    parser.add_argument('--archive', type=Path)
     args = parser.parse_args()
+    if args.command != 'verify-bundle' and not args.output_root:
+        parser.error(args.command + ' requires --output-root')
     if args.command == 'run':
         if not args.sage_result or not args.run_id:
             parser.error('run requires --sage-result and --run-id')
         result = run(args)
-    else:
+    elif args.command == 'verify':
         result = verify(args.output_root)
+    elif args.command == 'bundle':
+        if not args.archive:
+            parser.error('bundle requires --archive')
+        result = {'archiveSha256': bundle(args.output_root, args.archive)}
+    else:
+        if not args.archive:
+            parser.error('verify-bundle requires --archive')
+        result = verify_bundle(args.archive)
     print(json.dumps(result, separators=(',', ':')))
 
 

@@ -31,10 +31,10 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_scientific_typed_journey*.py' -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Polynomial notebook handoff contract
+      - name: Typed Sage notebook handoff contracts
         shell: pwsh
         run: |
-          python -m unittest discover -s tests -p 'test_sage_polynomial_handoff.py' -v
+          python -m unittest discover -s tests -p 'test_sage_*_handoff.py' -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   desktop-result-flow:
     runs-on: windows-latest
@@ -77,4 +77,6 @@ jobs:
           node --check tests/sage-jupyter-restart-ui-checks.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check tests/sage-polynomial-panel-ui-checks.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check tests/sage-matrix-panel-ui-checks.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

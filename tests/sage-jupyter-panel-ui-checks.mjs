@@ -22,6 +22,7 @@ try {
   await page.locator('.scientific-runtime-item').filter({ hasText: 'SageMath' }).click()
   await page.getByRole('navigation', { name: 'Scientific runtime sections' }).getByRole('button', { name: 'Tests' }).click()
   const panel = page.getByRole('region', { name: 'SageMath WSL checks' })
+  await panel.getByLabel('Sage typed parameters').fill('{"left":{"numerator":"1","denominator":"3"},"right":{"numerator":"1","denominator":"6"}}')
   await panel.getByRole('button', { name: 'Run exact calculation' }).click()
   await panel.getByText(/sage\.exact\.v1: succeeded/).waitFor({ timeout: 180000 })
   await panel.getByRole('region', { name: 'Sage typed result' }).getByText('1', { exact: false }).first().waitFor()

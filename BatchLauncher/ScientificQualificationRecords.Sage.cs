@@ -8,10 +8,13 @@ public static partial class ScientificQualificationRecords
     private static readonly (string Id, string Capability, string Operation, string Expected)[] SageExactCases =
     {
         ("rational-positive", "math.rational.add", "rational.add", "succeeded"),
+        ("rational-signed-positive", "math.rational.add", "rational.add", "succeeded"),
         ("rational-rejection", "math.rational.add", "rational.add", "zero-denominator"),
         ("polynomial-positive", "math.polynomial.factor", "polynomial.factor", "succeeded"),
+        ("polynomial-repeated-positive", "math.polynomial.factor", "polynomial.factor", "succeeded"),
         ("polynomial-rejection", "math.polynomial.factor", "polynomial.factor", "invalid-exact-value"),
         ("matrix-positive", "math.matrix.solve", "matrix.solve", "succeeded"),
+        ("matrix-rational-positive", "math.matrix.solve", "matrix.solve", "succeeded"),
         ("matrix-rejection", "math.matrix.solve", "matrix.solve", "singular-matrix"),
         ("field-positive", "math.number-field.quadratic", "number-field.quadratic.inspect", "succeeded"),
         ("field-rejection", "math.number-field.quadratic", "number-field.quadratic.inspect", "non-squarefree-field"),
@@ -27,15 +30,39 @@ public static partial class ScientificQualificationRecords
         if (id == "rational-positive")
             return value["sum"]?["numerator"]?.GetValue<string>() == "1"
                 && value["sum"]?["denominator"]?.GetValue<string>() == "2";
+        if (id == "rational-signed-positive")
+            return value["left"]?["numerator"]?.GetValue<string>() == "-7"
+                && value["left"]?["denominator"]?.GetValue<string>() == "12"
+                && value["right"]?["numerator"]?.GetValue<string>() == "5"
+                && value["right"]?["denominator"]?.GetValue<string>() == "8"
+                && value["sum"]?["numerator"]?.GetValue<string>() == "1"
+                && value["sum"]?["denominator"]?.GetValue<string>() == "24";
         if (id == "polynomial-positive")
             return value["verified"]?.GetValue<bool>() == true
                 && value["factors"] is JsonArray factors && factors.Count == 2;
+        if (id == "polynomial-repeated-positive")
+            return value["verified"]?.GetValue<bool>() == true
+                && value["coefficients"] is JsonArray polynomial && polynomial.Count == 3
+                && polynomial[0]?["numerator"]?.GetValue<string>() == "1"
+                && polynomial[1]?["numerator"]?.GetValue<string>() == "-2"
+                && polynomial[2]?["numerator"]?.GetValue<string>() == "1"
+                && value["factors"] is JsonArray repeated && repeated.Count == 1
+                && repeated[0]?["multiplicity"]?.GetValue<int>() == 2;
         if (id == "matrix-positive")
             return value["verified"]?.GetValue<bool>() == true
                 && value["solution"] is JsonArray solution && solution.Count == 2
                 && solution[0]?["numerator"]?.GetValue<string>() == "2"
                 && solution[1]?["numerator"]?.GetValue<string>() == "1"
                 && solution.All(item => item?["denominator"]?.GetValue<string>() == "1");
+        if (id == "matrix-rational-positive")
+            return value["verified"]?.GetValue<bool>() == true
+                && value["solution"] is JsonArray rational && rational.Count == 3
+                && rational[0]?["numerator"]?.GetValue<string>() == "1"
+                && rational[0]?["denominator"]?.GetValue<string>() == "2"
+                && rational[1]?["numerator"]?.GetValue<string>() == "-1"
+                && rational[1]?["denominator"]?.GetValue<string>() == "3"
+                && rational[2]?["numerator"]?.GetValue<string>() == "2"
+                && rational[2]?["denominator"]?.GetValue<string>() == "1";
         return id == "field-positive" && value["verified"]?.GetValue<bool>() == true
             && value["radicand"]?.GetValue<string>() == "2"
             && value["degree"]?.GetValue<int>() == 2
@@ -59,8 +86,8 @@ public static partial class ScientificQualificationRecords
                 || result["recipeId"]?.GetValue<string>() != "sage.qualify-exact"
                 || result["state"]?.GetValue<string>() != "succeeded"
                 || result["sageExactEvidence"] is not JsonObject evidence
-                || evidence["suiteId"]?.GetValue<string>() != "sage-exact-qualification-v1"
-                || evidence["fixtureRevision"]?.GetValue<int>() != 1
+                || evidence["suiteId"]?.GetValue<string>() != "sage-exact-qualification-v2"
+                || evidence["fixtureRevision"]?.GetValue<int>() != 2
                 || evidence["verdict"]?.GetValue<string>() != "passed"
                 || evidence["cases"] is not JsonArray cases || cases.Count != SageExactCases.Length
                 || evidence["workerSha256"]?.GetValue<string>() is not { Length: 64 } workerHash

@@ -1656,6 +1656,9 @@ def main():
     if config.get('profileKind') == 'typed-journey':
         from typed_journey_broker import TypedJourneyBroker
         broker = TypedJourneyBroker(config)
+    elif config.get('profileKind') == 'sage-exact':
+        from sage_exact_broker import SageExactBroker
+        broker = SageExactBroker(config)
     else:
         broker = Broker(args.config)
     if args.command == 'verify':

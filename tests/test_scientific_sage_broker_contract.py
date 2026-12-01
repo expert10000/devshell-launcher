@@ -98,6 +98,23 @@ class SageBrokerContractChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.broker.artifact(job['jobId'], 'results.json')
 
+    def test_interrupted_saved_job_is_unverified_after_restart(self):
+        job_id = uuid.uuid4().hex
+        directory = Path(self.broker.jobs_root) / job_id
+        directory.mkdir()
+        (directory / 'broker-result.json').write_text(json.dumps({
+            'jobId': job_id, 'caseId': 'matrix-positive', 'capabilityId': 'math.matrix.solve',
+            'directory': str(directory), 'state': 'running', 'stage': 'wsl-adapter',
+            'artifacts': [{'name': 'results.json', 'path': 'results.json', 'bytes': 1, 'sha256': '0' * 64}],
+            'diagnostics': []}), encoding='utf-8')
+        reopened = SageExactBroker(self.config)
+        saved = reopened.jobs[job_id]
+        self.assertEqual(saved['state'], 'failed')
+        self.assertEqual(saved['stage'], 'restart-unverified')
+        self.assertEqual(saved['artifacts'], [])
+        with self.assertRaises(ValueError):
+            reopened.artifact(job_id, 'results.json')
+
 
 if __name__ == '__main__':
     unittest.main()

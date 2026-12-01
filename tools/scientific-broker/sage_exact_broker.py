@@ -96,8 +96,8 @@ class SageExactBroker:
                 if not RUN.fullmatch(record.get('jobId', '')) or path.parent.name != record['jobId']:
                     continue
                 if record['state'] == 'running':
-                    record.update(state='cancelled', stage='restart-recovery', progress=0,
-                                  artifacts=[], diagnostics=['Broker exited before the Sage job completed.'])
+                    record.update(state='failed', stage='restart-unverified', progress=0,
+                                  artifacts=[], diagnostics=['Broker exited before the Sage job outcome was known; no artifacts admitted.'])
                     save(path, record)
                 record['cancel'] = threading.Event()
                 record['process'] = None

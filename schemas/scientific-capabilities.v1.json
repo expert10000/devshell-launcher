@@ -115,13 +115,13 @@
       { "runtimeId": "sage-wsl", "backend": "wsl", "limitations": "Exact factorization smoke; typed general symbolic protocol is pending." }
     ] },
     { "id": "math.rational.add", "version": 1, "parametersSchema": "exact-rational-pair.v1", "resultSchema": "exact-rational-sum.v1", "providers": [
-      { "runtimeId": "sage-wsl", "backend": "wsl", "limitations": "Managed L3 covers fixed rational addition and zero-denominator rejection; no general certification." }
+      { "runtimeId": "sage-wsl", "backend": "wsl", "limitations": "Managed L3 covers two fixed rational sums, including signed inputs, and zero-denominator rejection; no general certification." }
     ] },
     { "id": "math.polynomial.factor", "version": 1, "parametersSchema": "exact-polynomial.v1", "resultSchema": "exact-factorization.v1", "providers": [
-      { "runtimeId": "sage-wsl", "backend": "wsl", "limitations": "Managed L3 covers x²−1 and invalid coefficient only; worker accepts bounded degree 1–6 polynomials." }
+      { "runtimeId": "sage-wsl", "backend": "wsl", "limitations": "Managed L3 covers x²−1, the repeated factor (x−1)², and invalid coefficient rejection; worker accepts bounded degree 1–6 polynomials." }
     ] },
     { "id": "math.matrix.solve", "version": 1, "parametersSchema": "exact-matrix-system.v1", "resultSchema": "exact-matrix-solution.v1", "providers": [
-      { "runtimeId": "sage-wsl", "backend": "wsl", "limitations": "Managed L3 covers one 2×2 solve and singular rejection; worker accepts unique square systems up to 6×6." }
+      { "runtimeId": "sage-wsl", "backend": "wsl", "limitations": "Managed L3 covers a 2×2 solve, a rational 3×3 solve, and singular rejection; worker accepts unique square systems up to 6×6." }
     ] },
     { "id": "math.number-field.quadratic", "version": 1, "parametersSchema": "quadratic-field-fixture.v1", "resultSchema": "quadratic-field-evidence.v1", "providers": [
       { "runtimeId": "sage-wsl", "backend": "wsl", "limitations": "DS-SCI-017 fixed Q(sqrt(2)) fixture and primes 2, 3, 7 only; no general number-field or MATH3D certification." }

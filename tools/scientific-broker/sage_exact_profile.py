@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from sage_exact_broker import SOURCES, SageExactBroker, sha
+from sage_exact_broker import CASES, SOURCES, SageExactBroker, sha
 from source_snapshot import repository_snapshot
 
 
@@ -24,7 +24,7 @@ def create(args):
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(config, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({'profile': str(output), 'sourceCommit': snapshot['commit'],
-                      'candidateCases': 9}, separators=(',', ':')))
+                      'candidateCases': len(CASES)}, separators=(',', ':')))
 
 
 if __name__ == '__main__':

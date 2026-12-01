@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location('scientific_sage_wsl', HERE / 'scientific-sage-wsl.py')
 ADAPTER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ADAPTER)
-SUITE = 'sage-exact-qualification-v1'
+SUITE = 'sage-exact-qualification-v2'
 
 
 def exact(numerator, denominator='1'):
@@ -36,21 +36,36 @@ def multiply(left, right):
 
 
 def positive_check(case_id, value):
-    if case_id == 'rational-positive':
-        return fraction(value['left']) + fraction(value['right']) == fraction(value['sum']) == Fraction(1, 2)
-    if case_id == 'polynomial-positive':
+    if case_id in ('rational-positive', 'rational-signed-positive'):
+        left, right, expected = ((Fraction(1, 3), Fraction(1, 6), Fraction(1, 2))
+                                 if case_id == 'rational-positive' else
+                                 (Fraction(-7, 12), Fraction(5, 8), Fraction(1, 24)))
+        return (fraction(value['left']) == left and fraction(value['right']) == right
+                and fraction(value['sum']) == left + right == expected)
+    if case_id in ('polynomial-positive', 'polynomial-repeated-positive'):
         coefficients = [fraction(item) for item in value['coefficients']]
         reconstructed = [fraction(value['unit'])]
         for factor in value['factors']:
             for _ in range(factor['multiplicity']):
                 reconstructed = multiply(reconstructed, [fraction(item) for item in factor['coefficients']])
-        return value['verified'] is True and coefficients == [Fraction(-1), Fraction(0), Fraction(1)] and reconstructed == coefficients
-    if case_id == 'matrix-positive':
+        expected = ([-1, 0, 1] if case_id == 'polynomial-positive' else [1, -2, 1])
+        multiplicities = [item['multiplicity'] for item in value['factors']]
+        return (value['verified'] is True and coefficients == expected and reconstructed == coefficients
+                and (multiplicities == [2] if case_id == 'polynomial-repeated-positive' else multiplicities == [1, 1]))
+    if case_id in ('matrix-positive', 'matrix-rational-positive'):
         matrix = [[fraction(item) for item in row] for row in value['matrix']]
         rhs = [fraction(item) for item in value['rhs']]
         solution = [fraction(item) for item in value['solution']]
-        return value['verified'] is True and solution == [Fraction(2), Fraction(1)] and all(
+        expected_matrix = ([[2, 1], [1, 1]] if case_id == 'matrix-positive' else
+                           [[1, 1, 1], [2, 1, -1], [1, -1, 2]])
+        expected_rhs = ([5, 3] if case_id == 'matrix-positive' else
+                        [Fraction(13, 6), Fraction(-4, 3), Fraction(29, 6)])
+        expected_solution = ([2, 1] if case_id == 'matrix-positive' else
+                             [Fraction(1, 2), Fraction(-1, 3), 2])
+        return (value['verified'] is True and matrix == expected_matrix and rhs == expected_rhs
+                and solution == expected_solution and all(
             sum(a * b for a, b in zip(row, solution)) == rhs[index] for index, row in enumerate(matrix))
+                and len(matrix) == len(solution) and all(len(row) == len(solution) for row in matrix))
     if case_id == 'field-positive':
         if (value['verified'] is not True or value['degree'] != 2 or value['discriminant'] != '8'
                 or value['galoisOrder'] != 2 or value['radicand'] != '2'
@@ -81,14 +96,22 @@ def positive_check(case_id, value):
 CASES = [
     ('rational-positive', 'math.rational.add', 'rational.add',
      {'left': exact(1, 3), 'right': exact(1, 6)}, None),
+    ('rational-signed-positive', 'math.rational.add', 'rational.add',
+     {'left': exact(-7, 12), 'right': exact(5, 8)}, None),
     ('rational-rejection', 'math.rational.add', 'rational.add',
      {'left': exact(1, 0), 'right': exact(1, 6)}, 'zero-denominator'),
     ('polynomial-positive', 'math.polynomial.factor', 'polynomial.factor',
      {'coefficients': [exact(-1), exact(0), exact(1)]}, None),
+    ('polynomial-repeated-positive', 'math.polynomial.factor', 'polynomial.factor',
+     {'coefficients': [exact(1), exact(-2), exact(1)]}, None),
     ('polynomial-rejection', 'math.polynomial.factor', 'polynomial.factor',
      {'coefficients': [exact(1), {'numerator': 'bad', 'denominator': '1'}]}, 'invalid-exact-value'),
     ('matrix-positive', 'math.matrix.solve', 'matrix.solve',
      {'matrix': [[exact(2), exact(1)], [exact(1), exact(1)]], 'rhs': [exact(5), exact(3)]}, None),
+    ('matrix-rational-positive', 'math.matrix.solve', 'matrix.solve',
+     {'matrix': [[exact(1), exact(1), exact(1)], [exact(2), exact(1), exact(-1)],
+                 [exact(1), exact(-1), exact(2)]],
+      'rhs': [exact(13, 6), exact(-4, 3), exact(29, 6)]}, None),
     ('matrix-rejection', 'math.matrix.solve', 'matrix.solve',
      {'matrix': [[exact(1), exact(1)], [exact(2), exact(2)]], 'rhs': [exact(1), exact(2)]}, 'singular-matrix'),
     ('field-positive', 'math.number-field.quadratic', 'number-field.quadratic.inspect',
@@ -162,7 +185,7 @@ def main():
         print(f'[fail] {error}', flush=True)
     passed = error is None and len(entries) == len(CASES)
     evidence = {'suiteId': SUITE, 'scope': 'Fixed exact and Q(sqrt(2)) cases only; no L5–L9 or MATH3D certification.',
-                'fixtureRevision': 1, 'distro': args.distro, 'cases': entries,
+                'fixtureRevision': 2, 'distro': args.distro, 'cases': entries,
                 'workerSha256': sha(HERE / 'scientific-sage-worker.py'),
                 'adapterSha256': sha(HERE / 'scientific-sage-wsl.py'),
                 'suiteSha256': sha(Path(__file__).resolve()),

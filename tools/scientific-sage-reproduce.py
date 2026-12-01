@@ -44,9 +44,11 @@ def suite(directory, commit):
     result = read(result_path)
     acceptance = read(directory / 'acceptance.json', 65536)
     evidence = result.get('sageExactEvidence', {})
-    if (not RUN.fullmatch(parent.get('runId', '')) or parent.get('recipeId') != 'sage.qualify-exact'
+    if (parent.get('schemaVersion') != 1 or not RUN.fullmatch(parent.get('runId', ''))
+            or parent.get('recipeId') != 'sage.qualify-exact'
             or parent.get('runtimeId') != 'sage-wsl' or result.get('runId') != parent['runId']
-            or result.get('recipeId') != 'sage.qualify-exact' or result.get('runtimeId') != 'sage-wsl'
+            or result.get('schemaVersion') != 1 or result.get('recipeId') != 'sage.qualify-exact'
+            or result.get('runtimeId') != 'sage-wsl' or result.get('operation') != 'sage.qualify-exact'
             or result.get('state') != 'succeeded' or result.get('exitCode') != 0
             or result.get('validatedCapabilities') != sorted({case[1] for case in QUALIFY.CASES})
             or evidence.get('suiteId') != QUALIFY.SUITE or evidence.get('fixtureRevision') != 2
@@ -55,7 +57,7 @@ def suite(directory, commit):
             or evidence.get('adapterSha256') != sha(ROOT / SOURCES[1])
             or evidence.get('suiteSha256') != sha(ROOT / SOURCES[2])
             or evidence.get('schemaSha256') != sha(ROOT / 'schemas/scientific-sage-exact.v1.json')
-            or acceptance.get('kind') != 'sage.exact-l3-acceptance'
+            or acceptance.get('schemaVersion') != 1 or acceptance.get('kind') != 'sage.exact-l3-acceptance'
             or acceptance.get('sourceCommit') != commit or acceptance.get('suiteId') != QUALIFY.SUITE
             or acceptance.get('cases') != len(QUALIFY.CASES)
             or acceptance.get('resultSha256') != sha(result_path)):
@@ -76,10 +78,11 @@ def suite(directory, commit):
                 or entry.get('requestSha256') != sha(request_path)
                 or entry.get('resultSha256') != sha(worker_path)
                 or entry.get('workerSha256') != evidence['workerSha256']
-                or not RUN.fullmatch(request.get('runId', ''))
+                or request.get('schemaVersion') != 1 or not RUN.fullmatch(request.get('runId', ''))
                 or request.get('runtimeId') != 'sage-wsl' or request.get('recipeId') != 'sage.exact.v1'
                 or request.get('operation') != operation or request.get('parameters') != parameters
-                or worker.get('runId') != request['runId'] or worker.get('runtimeId') != 'sage-wsl'
+                or worker.get('schemaVersion') != 1 or worker.get('runId') != request['runId']
+                or worker.get('runtimeId') != 'sage-wsl'
                 or worker.get('recipeId') != 'sage.exact.v1' or worker.get('operation') != operation
                 or worker.get('provenance', {}).get('requestSha256') != sha(request_path)
                 or worker.get('provenance', {}).get('workerSha256') != evidence['workerSha256']

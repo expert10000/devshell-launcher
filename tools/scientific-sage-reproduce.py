@@ -95,13 +95,15 @@ def suite(directory, commit):
         else:
             value = worker.get('result')
             if (worker.get('state') != 'succeeded' or worker.get('exitCode') != 0
+                    or worker.get('versions', {}).get('sage') != result.get('versions', {}).get('sage')
                     or not QUALIFY.positive_check(case_id, value)):
                 raise ValueError('Sage exact relation changed: ' + case_id)
             normalized.append({'caseId': case_id, 'state': 'succeeded', 'result': value})
     if not result.get('versions', {}).get('sage'):
         raise ValueError('Sage runtime version is missing.')
     return {'directory': str(directory), 'resultSha256': sha(result_path),
-            'runId': parent['runId'], 'sageVersion': result['versions']['sage'], 'cases': normalized}
+            'runId': parent['runId'], 'distro': evidence.get('distro'),
+            'sageVersion': result['versions']['sage'], 'cases': normalized}
 
 
 def build(source_root, first, second, python):
@@ -115,7 +117,9 @@ def build(source_root, first, second, python):
     if Path(first).resolve() == Path(second).resolve():
         raise ValueError('Two independent Sage runs are required.')
     left, right = suite(first, snapshot['commit']), suite(second, snapshot['commit'])
-    if left['runId'] == right['runId'] or left['sageVersion'] != right['sageVersion'] or left['cases'] != right['cases']:
+    if (left['runId'] == right['runId'] or not isinstance(left['distro'], str) or not left['distro']
+            or left['distro'] != right['distro'] or left['sageVersion'] != right['sageVersion']
+            or left['cases'] != right['cases']):
         raise ValueError('Fresh Sage runs did not reproduce the same exact results and rejections.')
     payload = json.dumps(left['cases'], sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
     return {'schemaVersion': 1, 'kind': 'sage.exact-reproducibility-candidate',
@@ -147,7 +151,10 @@ def verify(path):
         raise ValueError('Sage reproducibility record seal changed.')
     if (record.get('schemaVersion') != 1 or record.get('kind') != 'sage.exact-reproducibility-candidate'
             or record.get('qualificationLevel') != 'candidate-L4' or record.get('certified') is not False
-            or len(record.get('runs', [])) != 2):
+            or not isinstance(record.get('python'), str)
+            or not isinstance(record.get('runs'), list) or len(record['runs']) != 2
+            or any(not isinstance(item, dict) or not isinstance(item.get('directory'), str)
+                   for item in record['runs'])):
         raise ValueError('Unsupported Sage reproducibility record.')
     current = build(ROOT, record['runs'][0]['directory'], record['runs'][1]['directory'], record['python'])
     if current != record:

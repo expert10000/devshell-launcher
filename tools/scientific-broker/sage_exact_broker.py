@@ -32,6 +32,7 @@ SOURCES = ('tools/scientific-sage-wsl.py', 'tools/scientific-sage-worker.py',
            'tools/scientific-broker/broker.py', 'tools/scientific-broker/source_snapshot.py')
 ARTIFACTS = ('results.json', 'worker-request.json')
 HEX = re.compile(r'^[0-9a-f]{64}$')
+COMMIT = re.compile(r'^(?:[0-9a-f]{40}|[0-9a-f]{64})$')
 RUN = re.compile(r'^[0-9a-f]{32}$')
 DISTRO = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
 
@@ -78,7 +79,7 @@ class SageExactBroker:
         self.source_commit = config['sourceCommit']
         self.source_hashes = config['sourceHashes']
         if (not isinstance(self.distro, str) or not DISTRO.fullmatch(self.distro)
-                or not isinstance(self.source_commit, str) or not HEX.fullmatch(self.source_commit)
+                or not isinstance(self.source_commit, str) or not COMMIT.fullmatch(self.source_commit)
                 or not isinstance(config['pythonSha256'], str) or not HEX.fullmatch(config['pythonSha256'])
                 or not isinstance(self.source_hashes, dict) or set(self.source_hashes) != set(SOURCES)
                 or any(not isinstance(value, str) or not HEX.fullmatch(value)

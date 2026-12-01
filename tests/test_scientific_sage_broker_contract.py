@@ -35,7 +35,7 @@ class SageBrokerContractChecks(unittest.TestCase):
     def test_candidate_discovery_and_fixed_submission_policy(self):
         capabilities = self.broker.discover()['providers'][0]['capabilities']
         self.assertEqual(len(capabilities), 4)
-        self.assertEqual(sum(len(item['caseIds']) for item in capabilities), 9)
+        self.assertEqual(sum(len(item['caseIds']) for item in capabilities), 12)
         self.assertTrue(all(item['level'] == 'candidate' for item in capabilities))
         body = {'schemaVersion': 1, 'runtimeId': 'sage-wsl',
                 'capabilityId': CASES['rational-positive'][0], 'caseId': 'rational-positive',
@@ -86,6 +86,34 @@ class SageBrokerContractChecks(unittest.TestCase):
         forged, _ = self._job('rational-positive', value)
         with self.assertRaisesRegex(ValueError, 'independent exact verification'):
             self.broker._verify_result(forged, CASES[forged['caseId']], 0)
+
+    def test_expanded_exact_fixtures_reject_changed_relations(self):
+        fixtures = [
+            ('rational-signed-positive',
+             {'left': exact(-7, 12), 'right': exact(5, 8), 'sum': exact(1, 24)},
+             lambda value: value['sum'].update(numerator='2')),
+            ('polynomial-repeated-positive',
+             {'coefficients': [exact(1), exact(-2), exact(1)], 'unit': exact(1),
+              'factors': [{'coefficients': [exact(-1), exact(1)], 'multiplicity': 2}],
+              'verified': True},
+             lambda value: value['factors'][0].update(multiplicity=1)),
+            ('matrix-rational-positive',
+             {'matrix': [[exact(1), exact(1), exact(1)],
+                         [exact(2), exact(1), exact(-1)],
+                         [exact(1), exact(-1), exact(2)]],
+              'rhs': [exact(13, 6), exact(-4, 3), exact(29, 6)],
+              'solution': [exact(1, 2), exact(-1, 3), exact(2)], 'verified': True},
+             lambda value: value['rhs'][0].update(numerator='14')),
+        ]
+        for case_id, value, corrupt in fixtures:
+            with self.subTest(case_id=case_id):
+                job, path = self._job(case_id, value)
+                self.broker._verify_result(job, CASES[case_id], 0)
+                self.assertEqual(self.broker.artifact(job['jobId'], 'results.json'), path.read_bytes())
+                corrupt(value)
+                forged, _ = self._job(case_id, value)
+                with self.assertRaisesRegex(ValueError, 'independent exact verification'):
+                    self.broker._verify_result(forged, CASES[case_id], 0)
 
     def test_expected_rejection_has_no_artifacts(self):
         job, path = self._job('rational-rejection', None, 'failed')

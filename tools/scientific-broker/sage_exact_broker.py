@@ -1,6 +1,6 @@
 """Candidate Sage exact profile on the standard localhost scientific broker routes.
 
-Only the nine fixed managed qualification cases are transportable. This profile
+Only the fixed managed qualification cases are transportable. This profile
 does not promote a capability or accept user supplied Sage/Python expressions.
 """
 
